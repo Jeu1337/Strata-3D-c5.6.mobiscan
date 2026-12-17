@@ -8,6 +8,15 @@ summary in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for ap
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-17
+
+### Fixed
+- **Exports could be saved as empty (0-byte) files** ([#7](https://github.com/damzenquis/Strata-3D/issues/7)). This
+  affected Export model (GLB and OBJ .zip, Save and Share) and Export .zip. An export now finishes even if you leave
+  the screen or switch apps, with a "Saving your export…" notification while it runs. The file is checked before it
+  counts as saved, and an export that fails or is cancelled no longer leaves an empty or half-written file behind.
+  "Saved" now shows the file's size.
+
 ## [0.9.0] - 2026-11-14
 
 First public release.
@@ -312,5 +321,6 @@ The releases below were made by the original project, before the fork.
 ### [0.1.0]
 - Initial release: binary and ASCII STL, OpenGL ES 3.0 renderer with Solid, Edges and Wireframe modes, model metrics.
 
-[Unreleased]: https://github.com/damzenquis/Strata-3D/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/damzenquis/Strata-3D/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/damzenquis/Strata-3D/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/damzenquis/Strata-3D/releases/tag/v0.9.0

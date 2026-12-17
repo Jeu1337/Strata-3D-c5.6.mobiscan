@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/damzenquis/Strata-3D/releases/latest"><b>Download the latest APK</b></a>
-  · Version 0.9.0 · Android 8.0 or newer · License: AGPL-3.0
+  · Version 0.9.1 · Android 8.0 or newer · License: AGPL-3.0
 </p>
 
 <p align="center">

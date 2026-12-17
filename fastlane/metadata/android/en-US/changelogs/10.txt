@@ -1,0 +1,2 @@
+* Fixed: exported models and capture .zip files could be saved as empty (0-byte) files
+* Exports now finish even if you switch apps, and show the file's size when saved
