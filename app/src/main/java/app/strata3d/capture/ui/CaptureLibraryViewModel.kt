@@ -11,6 +11,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.util.Log
+import app.strata3d.capture.export.DocumentDestination
+import app.strata3d.capture.export.ExportJobs
+import app.strata3d.capture.export.SafeExport
 import app.strata3d.capture.format.CaptureExport
 import app.strata3d.capture.format.CaptureStore
 import app.strata3d.capture.format.StoredCapture
@@ -20,10 +24,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+
+private const val TAG = "CaptureLibrary"
 
 /** Captures on this phone: listing, thumbnails, rename, delete and export. */
 class CaptureLibraryViewModel(app: Application) : AndroidViewModel(app) {
@@ -137,28 +142,36 @@ class CaptureLibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Writes the capture as a .zip to [uri] (chosen by the user with the system file picker). */
+    /**
+     * Writes the capture as a .zip to [uri] (chosen by the user with the system file picker). The export runs in
+     * [ExportJobs], so it finishes even if this screen or the app closes; [SafeExport] removes the file again if it
+     * fails, so no empty or half-written zip is left (issue #7).
+     */
     fun export(capture: StoredCapture, uri: Uri, okMessage: Int, failMessage: Int) {
         if (exportJob?.isActive == true) return
-        exportJob = viewModelScope.launch {
-            _export.value = ExportProgress(capture.id, 0)
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    val out = getApplication<Application>().contentResolver.openOutputStream(uri, "w")
-                        ?: return@withContext false
-                    out.use {
-                        CaptureExport.writeZip(store, capture.dir, it, onProgress = { done, total ->
-                            val pct = if (total > 0) (done * 100 / total).toInt() else 100
-                            _export.update { p -> if (p != null && p.percent != pct) p.copy(percent = pct) else p }
-                        }, isCancelled = { !isActive })
-                    }
-                    true
-                } catch (e: Exception) {
-                    false
+        val app = getApplication<Application>()
+        _export.value = ExportProgress(capture.id, 0)
+        val job = ExportJobs.start(app) {
+            val destination = DocumentDestination(app, uri)
+            try {
+                val bytes = SafeExport.write(destination) { out ->
+                    CaptureExport.writeZip(store, capture.dir, out, onProgress = { done, total ->
+                        val pct = if (total > 0) (done * 100 / total).toInt() else 100
+                        _export.update { p -> if (p != null && p.percent != pct) p.copy(percent = pct) else p }
+                    })
                 }
+                Log.i(TAG, "exported capture ${capture.id}: $bytes bytes to ${destination.label}")
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "export of capture ${capture.id} to ${destination.label} failed", t)
+                false
+            } finally {
+                _export.value = null
             }
-            _export.value = null
-            _messages.value = if (ok) okMessage else failMessage
+        }
+        exportJob = job
+        viewModelScope.launch {
+            _messages.value = if (job.await()) okMessage else failMessage
         }
     }
 

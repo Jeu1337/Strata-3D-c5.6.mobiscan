@@ -91,4 +91,6 @@
     <string name="export_open">Open</string>
     <string name="export_no_app">No app on this phone opens this file type.</string>
     <string name="export_failed">The export didn\'t finish. Try again.</string>
+    <string name="export_channel">Exports</string>
+    <string name="export_notification">Saving your export…</string>
 </resources>

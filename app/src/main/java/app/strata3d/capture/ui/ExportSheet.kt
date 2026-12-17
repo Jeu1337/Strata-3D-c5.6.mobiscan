@@ -3,7 +3,6 @@ package app.strata3d.capture.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,19 +40,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.strata3d.R
+import app.strata3d.capture.export.DocumentDestination
+import app.strata3d.capture.export.ExportJobs
+import app.strata3d.capture.export.SafeExport
 import app.strata3d.capture.recon.ModelExport
 import app.strata3d.capture.recon.ModelExport.Format
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 private sealed interface ExportState {
     data object Choosing : ExportState
     data class Writing(val percent: Int) : ExportState
-    data class Saved(val name: String, val uri: Uri, val mime: String) : ExportState
+    data class Saved(val name: String, val uri: Uri, val mime: String, val bytes: Long) : ExportState
     data object Failed : ExportState
 }
+
+private const val TAG = "ExportSheet"
+private const val CANCELLED = -1L
+private const val FAILED = -2L
 
 /**
  * Export model (approved mockups 2–3): GLB (default) or OBJ in a .zip, then Save (Android's file picker) or Share;
@@ -70,38 +74,45 @@ fun ExportSheet(modelDir: File, baseName: String, sized: Boolean, onDismiss: () 
     val sizes = remember(modelDir) { Format.entries.associateWith { ModelExport.estimateBytes(modelDir, it) } }
     val fileName = "$baseName.${format.extension}"
 
-    fun run(target: Uri, display: String, share: Boolean) {
+    /**
+     * Writes the model to [destination] (its [target] URI is what is shared or opened afterwards). The export runs in
+     * [ExportJobs], so it finishes even if this sheet or the app closes; [SafeExport] removes the file again if it
+     * fails or is cancelled, so no empty or half-written file is left (issue #7).
+     */
+    fun run(destination: SafeExport.Destination, target: Uri, display: String, share: Boolean) {
         cancelled = false
         state = ExportState.Writing(0)
+        val f = format
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val bytes = ExportJobs.start(context) {
                 try {
-                    context.contentResolver.openOutputStream(target, "wt")!!.use { out ->
-                        ModelExport.write(modelDir, format, out) { p -> state = ExportState.Writing(p); !cancelled }
-                    }
-                    true
-                } catch (e: Exception) {
-                    android.util.Log.e("ExportSheet", "export", e)
-                    if (!share) runCatching { DocumentsContract.deleteDocument(context.contentResolver, target) }   // no half-written file
-                    false
+                    SafeExport.write(destination) { out ->
+                        ModelExport.write(modelDir, f, out) { p -> state = ExportState.Writing(p); !cancelled }
+                    }.also { android.util.Log.i(TAG, "exported ${f.extension}: $it bytes to ${destination.label}") }
+                } catch (e: ModelExport.Cancelled) {
+                    android.util.Log.i(TAG, "export cancelled; ${destination.label} removed")
+                    CANCELLED
+                } catch (t: Throwable) {
+                    android.util.Log.e(TAG, "export ${f.extension} to ${destination.label} failed", t)
+                    FAILED
                 }
-            }
+            }.await()
             when {
-                cancelled -> { state = ExportState.Choosing }
-                !ok -> state = ExportState.Failed
+                bytes == CANCELLED -> state = ExportState.Choosing
+                bytes == FAILED -> state = ExportState.Failed
                 share -> {
                     state = ExportState.Choosing
-                    val send = Intent(Intent.ACTION_SEND).setType(format.mime).putExtra(Intent.EXTRA_STREAM, target)
+                    val send = Intent(Intent.ACTION_SEND).setType(f.mime).putExtra(Intent.EXTRA_STREAM, target)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     context.startActivity(Intent.createChooser(send, null))
                 }
-                else -> state = ExportState.Saved(display, target, format.mime)
+                else -> state = ExportState.Saved(display, target, f.mime, bytes)
             }
         }
     }
 
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
-        if (uri != null) run(uri, displayName(context, uri) ?: fileName, share = false)
+        if (uri != null) run(DocumentDestination(context.applicationContext, uri), uri, displayName(context, uri) ?: fileName, share = false)
     }
 
     ModalBottomSheet(onDismissRequest = { if (state !is ExportState.Writing) onDismiss() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -124,7 +135,7 @@ fun ExportSheet(modelDir: File, baseName: String, sized: Boolean, onDismiss: () 
                             }
                         }.padding(8.dp))
                     }
-                    Text(s.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${s.name} · ${Formatter.formatShortFileSize(context, s.bytes)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.capture_done)) }
                 }
                 else -> {
@@ -135,8 +146,8 @@ fun ExportSheet(modelDir: File, baseName: String, sized: Boolean, onDismiss: () 
                     Button(onClick = { save.launch(fileName) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_save)) }
                     OutlinedButton(onClick = {
                         val dir = File(context.cacheDir, "exports").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
-                        val file = File(dir, fileName).apply { createNewFile() }
-                        run(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), fileName, share = true)
+                        val file = File(dir, fileName)
+                        run(SafeExport.FileDestination(file), FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file), fileName, share = true)
                     }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.export_share)) }
                 }
             }

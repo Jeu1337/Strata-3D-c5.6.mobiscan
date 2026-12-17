@@ -164,6 +164,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing"
             android:process=":recon" />
+        <!-- Exports (model and capture .zip): keeps the app in the foreground until the file is fully written. -->
+        <service
+            android:name=".capture.export.ExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>
