@@ -152,7 +152,9 @@ object PartExport {
         sendIntent(context, files).apply {
             putExtra(Intent.EXTRA_SUBJECT, subject)
             putExtra(Intent.EXTRA_TEXT, text)
-            // The selector decides who can receive this: only apps that write e-mails.
+            // The selector decides who can receive this: only apps that write e-mails. Android would match the type of the
+            // files against it as well, and no e-mail app declares one for mailto.
+            type = null
             selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
         }
 

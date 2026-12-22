@@ -104,6 +104,8 @@ internal fun PartExportSheet(
     var chosenFaces by rememberSaveable { mutableStateOf<Int?>(null) }
     var zip by rememberSaveable { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
+    // Shown here, because the sheet covers the messages of the screen below.
+    var note by remember { mutableStateOf<String?>(null) }
     val all = model.mesh.triangleCount
     val details = remember(all, format) { listOf(Int.MAX_VALUE).filter { all <= format.maxFaces } + DETAILS.filter { it < all && it <= format.maxFaces } }
     val faces = chosenFaces?.takeIf { it in details } ?: details.firstOrNull { it <= format.suggestedFaces || all <= format.suggestedFaces } ?: details.last()
@@ -117,6 +119,7 @@ internal fun PartExportSheet(
     /** Runs [write] so that it finishes even if this sheet closes, then goes on with its result. */
     fun <T : Any> run(write: suspend () -> T, done: (T) -> Unit) {
         working = true
+        note = null
         scope.launch {
             val result = ExportJobs.start(context) {
                 try {
@@ -127,7 +130,7 @@ internal fun PartExportSheet(
                 }
             }.await()
             working = false
-            if (result != null) done(result) else onMessage(resources.getString(R.string.export_failed))
+            if (result != null) done(result) else note = resources.getString(R.string.export_failed)
         }
     }
 
@@ -150,9 +153,9 @@ internal fun PartExportSheet(
         done = { (files, result) ->
             try {
                 context.startActivity(intent(files))
-                if (result?.deviation != null) onMessage(summary(files.sumOf { it.length() }, result))
+                note = result?.takeIf { it.deviation != null }?.let { summary(files.sumOf { f -> f.length() }, it) }
             } catch (e: ActivityNotFoundException) {
-                onMessage(resources.getString(R.string.part_export_no_target))
+                note = resources.getString(R.string.part_export_no_target)
             }
         },
     )
@@ -215,6 +218,7 @@ internal fun PartExportSheet(
             }
             if (model.scale.isKnown) Hint(R.string.part_export_scaled)
             else Text(stringResource(R.string.part_export_no_scale), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            note?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
             if (working) {
                 Text(stringResource(R.string.part_export_working), style = MaterialTheme.typography.bodyMedium)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
