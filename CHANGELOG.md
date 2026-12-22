@@ -8,6 +8,28 @@ summary in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for ap
 
 ## [Unreleased]
 
+### Added
+- **Part dimensions:** a new tool in the viewer for rebuilding real parts. It finds round holes and shafts in the model
+  and numbers them. Tap one to enter the size you measured on the real part, with an optional depth and note. You can
+  also add distances (into a hole takes its centre) and round edges by tapping. The sizes are kept with the model.
+- **Scale from measured sizes:** the entered sizes set the model's scale, so a scan gets real units without a marker or
+  a height. With two or more sizes, the tool shows how well they agree and points out one that doesn't fit.
+- **Export part:** a package for Claude 3D Builds with an STL in millimetres, a list of all dimensions, a picture with
+  the numbers, and photos of the part.
+- **CAD export:** the open model as STEP, 3MF, STL, OBJ, PLY or DXF in millimetres. It can be written with fewer
+  triangles (the app shows how far that moves the surface) and as a .zip, then sent by e-mail, shared or saved. A closed
+  model becomes a solid in STEP. The new button is at the top of the viewer.
+- **Gaps:** a button on the right finds the places the photos didn't show, turns the model to each of them and marks the
+  edge. For models built in the app, **Add photos** opens the camera with a small picture of the side that is missing.
+- **More photos for a finished capture:** take them with the camera or choose them from the gallery. Discarding removes
+  only the new ones. The capture then says how many photos the model doesn't use yet, and Build again uses them all.
+- **Measure with the camera:** photograph a part with a bank card next to it, then tap the ends of a distance or into a
+  hole. The app finds the card, moves your taps onto the edges and shows each size with its uncertainty. Enter a height
+  for places that aren't level with the card. In Part dimensions, the camera button next to a size fills it in.
+- **Measure without a card**, for your own builds only: an optional module (`ar/`, off by default) reads rough distances
+  with ARCore. ARCore isn't open source, so the normal app doesn't contain it and builds that do can't be passed on.
+- **The earlier model stays within reach** when building again fails or is cancelled: the capture offers to open it.
+
 ## [0.9.1] - 2026-12-17
 
 ### Fixed

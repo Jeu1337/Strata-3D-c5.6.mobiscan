@@ -1,10 +1,12 @@
 package app.strata3d.capture.ui
 
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,18 +41,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +76,10 @@ import app.strata3d.capture.CameraXCapture.Mode
 import app.strata3d.capture.CameraXCapture.Notice
 import app.strata3d.capture.CameraXCapture.Phase
 import app.strata3d.capture.format.CaptureStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** The app's brand cyan and the dark ink used on it (see ui/theme). */
 private val Cyan = Color(0xFF01B2C6)
@@ -78,14 +89,17 @@ private val Scrim = Color(0x99000000)
 private val OnScrim = Color(0xFFF1EFE8)
 private val Track = Color(0xFF565C63)
 
-/** The live capture screen. [onFinished] gets the saved capture's id, or null when nothing was kept. */
+/**
+ * The live capture screen. [onFinished] gets the saved capture's id, or null when nothing was kept. With [addTo] the
+ * photos go to that capture, and [side] is a picture of the model from the side to photograph.
+ */
 @Composable
-fun CaptureScreen(store: CaptureStore, onFinished: (String?) -> Unit) {
+fun CaptureScreen(store: CaptureStore, addTo: String? = null, side: File? = null, onFinished: (String?) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val engine = remember {
         val version = try { context.packageManager.getPackageInfo(context.packageName, 0).versionName } catch (e: Exception) { null }
-        CameraXCapture(context.applicationContext, store, version ?: "")
+        CameraXCapture(context.applicationContext, store, version ?: "", addTo)
     }
     val state by engine.state.collectAsState()
     var confirmLeave by remember { mutableStateOf(false) }
@@ -156,14 +170,18 @@ fun CaptureScreen(store: CaptureStore, onFinished: (String?) -> Unit) {
                     engine.setMode(if (state.mode == Mode.SMART) Mode.MANUAL else Mode.SMART)
                 }
                 Spacer(Modifier.width(8.dp))
-                Pill(stringResource(R.string.capture_count, state.photoCount))
+                Pill(if (addTo == null) stringResource(R.string.capture_count, state.photoCount) else pluralStringResource(R.plurals.capture_added, state.photoCount, state.photoCount))
             }
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp)) {
-                Spacer(Modifier.weight(1f))
-                CoverageDome(listOf(state.lowerRing, state.upperRing), null, Modifier.size(52.dp))
+            if (addTo == null) {
+                Row(Modifier.fillMaxWidth().padding(end = 12.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    CoverageDome(listOf(state.lowerRing, state.upperRing), null, Modifier.size(52.dp))
+                }
+            } else {
+                SideToPhotograph(side)
             }
             Spacer(Modifier.weight(1f))
-            noticeText(state)?.let { msg ->
+            noticeText(state, adding = addTo != null)?.let { msg ->
                 val strong = state.notice == Notice.HOLD_STEADY
                 Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                     Text(
@@ -212,8 +230,8 @@ fun CaptureScreen(store: CaptureStore, onFinished: (String?) -> Unit) {
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
-            title = { Text(stringResource(R.string.capture_leave_title)) },
-            text = { Text(stringResource(R.string.capture_leave_body, state.photoCount)) },
+            title = { Text(stringResource(if (addTo == null) R.string.capture_leave_title else R.string.capture_leave_added_title)) },
+            text = { Text(pluralStringResource(R.plurals.capture_leave_body, state.photoCount, state.photoCount)) },
             confirmButton = { Button(onClick = { confirmLeave = false; engine.finish() }) { Text(stringResource(R.string.capture_keep)) } },
             dismissButton = { TextButton(onClick = { confirmLeave = false; engine.discard() }) { Text(stringResource(R.string.capture_discard)) } },
         )
@@ -230,11 +248,31 @@ fun CaptureScreen(store: CaptureStore, onFinished: (String?) -> Unit) {
     }
 }
 
+/** The model from the side to photograph, small in the corner over the camera, and what matters for added photos. */
 @Composable
-private fun noticeText(s: CameraXCapture.UiState): String? = when (s.notice) {
+private fun SideToPhotograph(side: File?) {
+    val picture by produceState<ImageBitmap?>(null, side) {
+        value = side?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.Top) {
+        Text(
+            stringResource(R.string.capture_add_hint), color = OnScrim, fontSize = 13.sp,
+            modifier = Modifier.weight(1f, fill = false).background(Scrim, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+        )
+        picture?.let {
+            Image(
+                it, contentDescription = stringResource(R.string.capture_side_desc), contentScale = ContentScale.Fit,
+                modifier = Modifier.padding(start = 8.dp).size(112.dp).clip(RoundedCornerShape(12.dp)).background(Scrim).border(1.dp, Cyan, RoundedCornerShape(12.dp)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun noticeText(s: CameraXCapture.UiState, adding: Boolean): String? = when (s.notice) {
     Notice.NONE -> null
-    Notice.TAP_OBJECT -> stringResource(R.string.capture_tap_object)
-    Notice.KEEP_MOVING -> stringResource(R.string.capture_keep_moving)
+    Notice.TAP_OBJECT -> stringResource(if (adding) R.string.capture_tap_side else R.string.capture_tap_object)
+    Notice.KEEP_MOVING -> stringResource(if (adding) R.string.capture_keep_moving_side else R.string.capture_keep_moving)
     Notice.HOLD_STEADY -> stringResource(R.string.capture_hold_steady)
     Notice.SAVING_PHOTO -> stringResource(R.string.capture_saving_photo)
     Notice.PAUSED -> stringResource(R.string.guide_paused)

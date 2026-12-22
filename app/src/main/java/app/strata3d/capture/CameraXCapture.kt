@@ -1,16 +1,13 @@
 package app.strata3d.capture
 
-import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
-import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -26,6 +23,7 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import app.strata3d.capture.camera.CameraGeometry
 import app.strata3d.capture.camera.DeviceGuards
+import app.strata3d.capture.camera.LensData
 import app.strata3d.capture.format.CameraInfo
 import app.strata3d.capture.format.CaptureManifest
 import app.strata3d.capture.format.CaptureState
@@ -57,6 +55,7 @@ import java.util.concurrent.Executors
  *   new photo only after the previous one is reported saved or failed. The camera never gets a second request.
  * - The smart shutter only decides *when*; both modes call the same [takePhoto]. It never changes camera settings.
  * - A failed photo is reported and the smart shutter pauses; it never retries on its own.
+ * - Photos added to a finished capture ([addTo]) never touch what it holds: discarding removes only the new ones.
  * - Camera use cases are bound to the activity lifecycle (CameraX opens and closes the camera); sensors run only
  *   while the screen is resumed ([onResume] / [onPause]).
  *
@@ -67,6 +66,8 @@ class CameraXCapture(
     private val context: Context,
     private val store: CaptureStore,
     private val appVersion: String,
+    /** The capture to add photos to, or null for a new one. */
+    private val addTo: String? = null,
 ) {
     enum class Phase { STARTING, AIMING, CAPTURING, SAVING, SAVED, ERROR }
     enum class Mode { SMART, MANUAL }
@@ -83,6 +84,7 @@ class CameraXCapture(
         val progress: Double = 0.0,
         val photoInFlight: Boolean = false,
         val paused: Boolean = false,
+        /** Photos taken on this screen, without the ones a capture had before. */
         val photoCount: Int = 0,
         val lowerRing: List<Boolean> = List(CELLS) { false },
         val upperRing: List<Boolean> = List(CELLS) { false },
@@ -115,6 +117,10 @@ class CameraXCapture(
     private var capture: StoredCapture? = null
     private var manifest: CaptureManifest? = null
     private var photoCount = 0
+    /** Number of the last photo in the folder. */
+    private var lastIndex = 0
+    /** What the capture held before photos were added to it; null for a new capture. */
+    private var before: CaptureStore.End? = null
     private var inFlight = false
     private var finishing: Boolean = false
     private var discardOnFinish = false
@@ -134,6 +140,24 @@ class CameraXCapture(
     init {
         val mode = if (!sensors.available) Mode.MANUAL else Mode.entries.firstOrNull { it.name == prefs.getString(KEY_MODE, null) } ?: Mode.SMART
         _state.update { it.copy(mode = mode, smartAvailable = sensors.available, notice = Notice.TAP_OBJECT) }
+        if (addTo != null) runIo { reopen(addTo) }
+    }
+
+    /** Opens the finished capture [id] to add photos. io thread. */
+    private fun reopen(id: String) {
+        try {
+            val dir = store.dirOf(id)
+            val end = store.end(dir)
+            synchronized(lock) {
+                before = end
+                lastIndex = end.lastIndex
+                manifest = end.manifest
+                capture = StoredCapture(dir, end.manifest, 0L)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "reopening $id", e)
+            fail("The capture could not be opened (${e.javaClass.simpleName}).")
+        }
     }
 
     // ---- lifecycle (main thread) ----
@@ -222,7 +246,8 @@ class CameraXCapture(
 
     /**
      * The user tapped the preview at view pixel ([x], [y]). Before the first photo this marks (or re-marks) the
-     * object and arms the shutter; afterwards it does nothing.
+     * object and arms the shutter; afterwards it does nothing. When photos are added to a capture, its object is
+     * marked already and the tap only starts the shutter.
      */
     fun onTap(x: Float, y: Float) {
         val view = previewView ?: return
@@ -233,6 +258,16 @@ class CameraXCapture(
         else 3 to 4   // portrait 4:3 until CameraX reports the actual size
         val content = CameraGeometry.fitCenter(view.width.toFloat(), view.height.toFloat(), uw, uh)
         val (u, v) = CameraGeometry.tapToImage(x, y, content) ?: return
+        if (addTo != null) {
+            if (synchronized(lock) { before == null }) return   // still being opened
+            if (guards.freeBytes() < DeviceGuards.MIN_FREE_TO_START) {
+                _state.update { it.copy(notice = Notice.LOW_STORAGE) }
+                return
+            }
+            synchronized(lock) { shutter.arm() }
+            startCapturing(x, y)
+            return
+        }
         val o = sensors.latest
         val tap = ObjectTap(u, v, SystemClock.elapsedRealtimeNanos(), o?.toSensorOrientation())
         synchronized(lock) {
@@ -254,9 +289,11 @@ class CameraXCapture(
             }
             shutter.arm()
         }
-        _state.update {
-            it.copy(phase = Phase.CAPTURING, tapX = x, tapY = y, notice = if (it.mode == Mode.SMART) Notice.HOLD_STEADY else Notice.MANUAL)
-        }
+        startCapturing(x, y)
+    }
+
+    private fun startCapturing(x: Float, y: Float) = _state.update {
+        it.copy(phase = Phase.CAPTURING, tapX = x, tapY = y, notice = if (it.mode == Mode.SMART) Notice.HOLD_STEADY else Notice.MANUAL)
     }
 
     /** Switches between the smart shutter and the manual button for this capture. */
@@ -286,7 +323,7 @@ class CameraXCapture(
     /** Ends the capture and keeps it (after any photo in flight lands). */
     fun finish() = endCapture(discard = false)
 
-    /** Ends the capture and deletes it. */
+    /** Ends the capture and deletes it, or only the photos added to it. */
     fun discard() = endCapture(discard = true)
 
     // ---- sensors (sensor thread) ----
@@ -337,7 +374,7 @@ class CameraXCapture(
             val c = capture
             if (c == null || finishing) { shutter.onPhotoFinished(false); return }
             inFlight = true
-            c to photoCount + 1
+            c to lastIndex + 1
         }
         if (guards.freeBytes() < DeviceGuards.MIN_FREE_TO_CONTINUE) {
             synchronized(lock) { inFlight = false; shutter.onPhotoFinished(false); shutter.setPaused(true) }
@@ -396,15 +433,18 @@ class CameraXCapture(
             manual = manual,
             orientation = o?.toSensorOrientation(),
             rotationDegrees = rotation,
+            session = synchronized(lock) { before?.session ?: 0 },
         )
         store.appendFrame(c.dir, record)
         synchronized(lock) {
-            photoCount = index
+            photoCount++
+            lastIndex = index
             o?.let { rings.add(it) }
             val m = manifest ?: return
             val updated = m.copy(
-                frameCount = index,
-                coverage = (rings.fraction(CoverageRings.Ring.LOWER) + rings.fraction(CoverageRings.Ring.UPPER)) / 2,
+                frameCount = (before?.manifest?.frameCount ?: 0) + photoCount,
+                // Headings of two visits can't be compared, so added photos don't change the coverage.
+                coverage = before?.manifest?.coverage ?: ((rings.fraction(CoverageRings.Ring.LOWER) + rings.fraction(CoverageRings.Ring.UPPER)) / 2),
                 updatedAt = System.currentTimeMillis(),
                 camera = if (index == 1 && ci != null) ci.copy(imageWidth = w, imageHeight = h, intrinsicsSource = source) else m.camera,
             )
@@ -451,7 +491,7 @@ class CameraXCapture(
         if (!wait) runIo { completeEnd() }
     }
 
-    /** Writes the final manifest (or deletes the capture). io thread. */
+    /** Writes the final manifest (or deletes the capture, or the photos added to it). io thread. */
     private fun completeEnd() {
         val (c, m, discard) = synchronized(lock) {
             if (capture == null && _state.value.phase == Phase.SAVED) return
@@ -460,8 +500,10 @@ class CameraXCapture(
         var savedId: String? = null
         if (c != null) {
             try {
-                if (discard || photoCount == 0) store.delete(c.dir)
-                else {
+                val end = synchronized(lock) { before }
+                if (discard || photoCount == 0) {
+                    if (end == null) store.delete(c.dir) else { store.restore(c.dir, end); savedId = c.id }
+                } else {
                     val frames = store.readFrames(c.dir).size
                     m?.let { store.writeManifest(c.dir, it.copy(state = CaptureState.COMPLETE, frameCount = frames, updatedAt = System.currentTimeMillis())) }
                     savedId = c.id
@@ -528,33 +570,18 @@ class CameraXCapture(
         )
     }
 
-    // Camera characteristics for intrinsics, read once when the camera is bound (main thread).
-    private var activeW = 0
-    private var activeH = 0
-    private var pixelArrayW: Int? = null
-    private var focalMm: Double? = null
-    private var sensorWidthMm: Double? = null
-    private var calibration: FloatArray? = null
+    /** Read once when the camera is bound (main thread). */
+    private var lens: LensData? = null
 
-    @SuppressLint("UnsafeOptInUsageError")
     private fun readCameraInfo(cam: Camera, ic: ImageCapture): CameraInfo {
-        val c2 = Camera2CameraInfo.from(cam.cameraInfo)
-        val active = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
-        activeW = active?.width() ?: 0
-        activeH = active?.height() ?: 0
-        pixelArrayW = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)?.width
-        focalMm = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()?.toDouble()
-        val physical = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        sensorWidthMm = physical?.width?.toDouble()
-        calibration = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION)
+        val l = LensData.of(cam.cameraInfo).also { lens = it }
         val res = ic.resolutionInfo?.resolution
         val source = intrinsicsFor(res?.width ?: 0, res?.height ?: 0)?.second ?: IntrinsicsSource.ASSUMED
         // Image size and source are confirmed from the first saved photo (resolution info can lag the binding).
-        return CameraInfo(c2.cameraId, res?.width ?: 0, res?.height ?: 0, focalMm, sensorWidthMm, physical?.height?.toDouble(), source)
+        return CameraInfo(l.cameraId, res?.width ?: 0, res?.height ?: 0, l.focalMm, l.sensorWidthMm, l.sensorHeightMm, source)
     }
 
-    private fun intrinsicsFor(w: Int, h: Int): Pair<Intrinsics, IntrinsicsSource>? =
-        CameraGeometry.intrinsics(w, h, activeW, activeH, pixelArrayW, focalMm, sensorWidthMm, calibration)
+    private fun intrinsicsFor(w: Int, h: Int): Pair<Intrinsics, IntrinsicsSource>? = lens?.intrinsics(w, h)
 
     companion object {
         private const val TAG = "CameraXCapture"

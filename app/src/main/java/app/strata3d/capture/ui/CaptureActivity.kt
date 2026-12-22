@@ -55,6 +55,7 @@ import app.strata3d.R
 import app.strata3d.capture.CameraXCapture
 import app.strata3d.ui.theme.StrataTheme
 import app.strata3d.ui.theme.ThemePreferences
+import java.io.File
 
 /**
  * Guided capture: the captures library, the capture screen and the summary. A separate activity, so the camera is
@@ -74,15 +75,21 @@ class CaptureActivity : ComponentActivity() {
         val prefs = getSharedPreferences(CameraXCapture.PREFS, Context.MODE_PRIVATE)
         // Opened with "Capture an object": go straight to a new capture, and closing it returns to the viewer.
         val startNew = savedInstanceState == null && intent.getBooleanExtra(EXTRA_START_NEW, false)
-        val returnToViewer = intent.getBooleanExtra(EXTRA_START_NEW, false)
+        val returnToViewer = intent.getBooleanExtra(EXTRA_START_NEW, false) || intent.hasExtra(EXTRA_ADD_TO)
         // From the "Check the box" notification: open that capture's summary.
         val openCapture = if (savedInstanceState == null) intent.getStringExtra(app.strata3d.capture.recon.ReconService.EXTRA_OPEN_CAPTURE) else null
+
+        // From the gaps in the viewer: add photos to the capture its model was built from.
+        val addFromViewer = if (savedInstanceState == null) intent.getStringExtra(EXTRA_ADD_TO)?.takeIf { it == File(it).name } else null
 
         setContent {
             val darkTheme = themePrefs.savedDarkTheme() ?: isSystemInDarkTheme()
             var screen by rememberSaveable {
-                mutableStateOf(if (startNew) Screen.PREFLIGHT else if (openCapture != null) Screen.SUMMARY else Screen.LIBRARY)
+                mutableStateOf(if (startNew || addFromViewer != null) Screen.PREFLIGHT else if (openCapture != null) Screen.SUMMARY else Screen.LIBRARY)
             }
+            // The capture that gets the next photos (null: a new one), and the side of it to photograph.
+            var addTo by rememberSaveable { mutableStateOf(addFromViewer) }
+            var side by rememberSaveable { mutableStateOf(if (addFromViewer != null) intent.getStringExtra(EXTRA_SIDE) else null) }
             var summaryId by rememberSaveable { mutableStateOf(openCapture) }
             var shutterSettings by remember { mutableStateOf(false) }
 
@@ -99,16 +106,24 @@ class CaptureActivity : ComponentActivity() {
                     Screen.LIBRARY -> CaptureLibraryScreen(
                         viewModel = library,
                         onBack = { finish() },
-                        onNewCapture = { screen = Screen.PREFLIGHT },
+                        onNewCapture = { addTo = null; side = null; screen = Screen.PREFLIGHT },
                         onOpen = { id -> summaryId = id; screen = Screen.SUMMARY },
                         onShutterSettings = { shutterSettings = true },
                     )
                     Screen.PREFLIGHT -> Preflight(
                         onReady = { screen = Screen.CAPTURE },
-                        onBack = { if (returnToViewer) finish() else screen = Screen.LIBRARY },
+                        onBack = {
+                            when {
+                                returnToViewer && summaryId == null -> finish()
+                                addTo != null -> screen = Screen.SUMMARY
+                                else -> screen = Screen.LIBRARY
+                            }
+                        },
                     )
                     Screen.CAPTURE -> CaptureScreen(
                         store = library.store,
+                        addTo = addTo,
+                        side = side?.let(::File),
                         onFinished = { savedId ->
                             library.refresh()
                             when {
@@ -123,6 +138,7 @@ class CaptureActivity : ComponentActivity() {
                         captureId = summaryId,
                         onDone = { screen = Screen.LIBRARY },
                         onCheckBox = { id -> summaryId = id; screen = Screen.REVIEW },
+                        onAddPhotos = { id -> addTo = id; side = null; screen = Screen.PREFLIGHT },
                     )
                     Screen.REVIEW -> {
                         val id = summaryId
@@ -157,12 +173,16 @@ class CaptureActivity : ComponentActivity() {
     companion object {
         /** Boolean extra: start a new capture immediately instead of showing the library. */
         const val EXTRA_START_NEW = "app.strata3d.capture.START_NEW"
+        /** String extra: id of a finished capture to add photos to. */
+        const val EXTRA_ADD_TO = "app.strata3d.capture.ADD_TO"
+        /** String extra: path of a picture that shows the side to photograph. */
+        const val EXTRA_SIDE = "app.strata3d.capture.SIDE"
     }
 }
 
 /** Asks for the camera permission before the capture screen opens. */
 @Composable
-private fun Preflight(onReady: () -> Unit, onBack: () -> Unit) {
+internal fun Preflight(onReady: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)

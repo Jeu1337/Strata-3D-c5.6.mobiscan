@@ -37,6 +37,9 @@ class ModelRenderer(private val camera: OrbitCamera) : GLSurfaceView.Renderer {
     /** Invoked on the GL thread when a camera transition needs another frame. */
     @Volatile var onNeedsFrame: (() -> Unit)? = null
 
+    /** Called on the GL thread after each frame with the camera it was drawn with. */
+    @Volatile var onFrameDrawn: ((PickFrame) -> Unit)? = null
+
     /** Called on the GL thread once the surface exists, with whether section cuts can be filled. */
     @Volatile var onStencilSupport: ((Boolean) -> Unit)? = null
 
@@ -247,6 +250,8 @@ class ModelRenderer(private val camera: OrbitCamera) : GLSurfaceView.Renderer {
 
         val stillAnimating = camera.advance()
         camera.computeMatrices(view, projection, eye)
+        val frameListener = onFrameDrawn
+        val frame = if (frameListener != null) camera.pickFrame() else null
         Matrix.multiplyMM(mvp, 0, projection, 0, view, 0)
 
         if (meshVertexCount > 0) {
@@ -257,6 +262,7 @@ class ModelRenderer(private val camera: OrbitCamera) : GLSurfaceView.Renderer {
         if (diagBoundaryVertices + diagNonManifoldVertices + diagFlippedVertices > 0) drawDiagnostics()
         if (measureVertexCount > 0) drawMeasurement()
         if (stillAnimating) onNeedsFrame?.invoke()
+        if (frame != null) frameListener?.invoke(frame)
     }
 
     private fun drawMesh(edgeScale: Float = 1f) {

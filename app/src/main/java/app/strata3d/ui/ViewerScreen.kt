@@ -1,7 +1,9 @@
 package app.strata3d.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.CameraAlt
+import app.strata3d.capture.format.CaptureStore
 import app.strata3d.ui.theme.accentText
 import app.strata3d.ui.theme.accentTextButtonColors
 
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.Architecture
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -79,6 +82,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,6 +109,7 @@ import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material.icons.outlined.Straighten
@@ -151,6 +156,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -163,9 +169,14 @@ import app.strata3d.diagnostics.DiagnosticOverlay
 import app.strata3d.model.LengthFormat
 import app.strata3d.model.Mesh
 import app.strata3d.model.UnitSource
+import app.strata3d.parts.Vec3
 import app.strata3d.render.ModelSurfaceView
+import app.strata3d.render.PartTap
+import app.strata3d.render.PickFrame
 import app.strata3d.render.RenderMode
+import java.io.File
 import java.text.NumberFormat
+import kotlin.math.abs
 
 private val DarkViewportBackground = floatArrayOf(0.110f, 0.114f, 0.129f)
 
@@ -189,8 +200,14 @@ fun ViewerScreen(
     onToggleTheme: () -> Unit,
     /** Opens capture: true = start a new capture right away, false = the Captures library. */
     onOpenCapture: (startNew: Boolean) -> Unit = {},
+    /** Opens capture to add photos to the capture with this id; the picture shows the side to photograph. */
+    onAddPhotos: (captureId: String, side: File?) -> Unit = { _, _ -> },
+    /** Opens measuring in a photo. */
+    onMeasurePhoto: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val part by viewModel.partTool.state.collectAsStateWithLifecycle()
+    val gaps by viewModel.gapTool.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     // Multiple selection lets a model be opened together with the files it references (e.g. glTF + .bin).
     val openDocument = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -211,6 +228,8 @@ fun ViewerScreen(
     var panelOpen by rememberSaveable { mutableStateOf(false) }
     var showSnapshot by rememberSaveable { mutableStateOf(false) }
     var showRecents by rememberSaveable { mutableStateOf(false) }
+    var showPartList by rememberSaveable { mutableStateOf(false) }
+    var showPartExport by rememberSaveable { mutableStateOf(false) }
     val thumbnails = remember { ThumbnailCache(viewModel::loadThumbnail) }
 
     // Reopen: the picker starts at the original document so the user can select it again.
@@ -306,6 +325,9 @@ fun ViewerScreen(
                         actions = {
                             if (model != null) {
                                 val issues = (state.diagnostics as? DiagnosticsState.Done)?.report?.hasIssues == true
+                                IconButton(onClick = { showPartExport = true }) {
+                                    Icon(Icons.Outlined.IosShare, contentDescription = stringResource(R.string.part_export))
+                                }
                                 IconButton(onClick = { showInfo = true }) {
                                     Box {
                                         Icon(
@@ -327,7 +349,7 @@ fun ViewerScreen(
         ) { padding ->
             Box(Modifier.fillMaxSize()) {
                 // Highlights are shown only for a finished check of the geometry on screen, when switched on.
-                val diagnosticOverlay = (state.diagnostics as? DiagnosticsState.Done)?.overlay?.takeIf { state.showDiagnostics }
+                val diagnosticOverlay = (state.diagnostics as? DiagnosticsState.Done)?.overlay?.takeIf { state.showDiagnostics && !gaps.active }
                 val capReliability = SectionCap.reliability(state.stencilSupported, (state.diagnostics as? DiagnosticsState.Done)?.report)
                 val fillStatus = when {
                     state.diagnostics == DiagnosticsState.Analyzing -> stringResource(R.string.section_fill_checking)
@@ -339,6 +361,7 @@ fun ViewerScreen(
                     else -> null
                 }
                 if (model != null) {
+                    val sectionPlane = state.section.toPlane(model.mesh.bounds)
                     ModelViewport(
                         mesh = model.mesh,
                         renderMode = state.renderMode,
@@ -354,18 +377,39 @@ fun ViewerScreen(
                         measurePoint1 = state.measurePoint1,
                         measurePoint2 = state.measurePoint2,
                         snapToVertices = state.snapToVertices,
-                        diagnosticOverlay = diagnosticOverlay,
-                        section = state.section.toPlane(model.mesh.bounds),
+                        diagnosticOverlay = gapOverlay(gaps) ?: diagnosticOverlay,
+                        section = sectionPlane,
                         // Fill the cut only for geometry the mesh check confirmed closed and consistently wound.
                         fillSection = capReliability == SectionCap.Reliability.RELIABLE,
                         onStencilSupport = viewModel::setStencilSupported,
                         onPointPicked = { pt, snapped -> viewModel.onMeasurePointPicked(pt[0], pt[1], pt[2], snapped) },
+                        part = part,
+                        onPartTapped = viewModel.partTool::edit,
+                        onPartPoint = viewModel.partTool::addPoint,
                         controller = controller,
                         onRenderError = viewModel::reportError,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = padding.calculateTopPadding()),
                     )
+                    LaunchedEffect(gaps.active, gaps.gap) {
+                        val gap = gaps.gap?.takeIf { gaps.active } ?: return@LaunchedEffect
+                        // Close enough to see the gap, but with enough of the part around it to know where it is.
+                        // A side is easier to recognise from slightly above.
+                        val from = if (abs(gap.outward.z) < 0.35) Vec3(gap.outward.x, gap.outward.y, 0.35) else gap.outward
+                        controller.lookAt(gap.centre.toFloatArray(), (from.normalizedOrNull() ?: gap.outward).toFloatArray(), maxOf(gap.width * 0.8, model.mesh.bounds.radius * 0.4).toFloat())
+                    }
+                    if (part.active) {
+                        PartMarkersOverlay(
+                            controller = controller,
+                            mesh = model.mesh,
+                            tool = part,
+                            section = sectionPlane,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = padding.calculateTopPadding()),
+                        )
+                    }
                     MeasurementOverlay(
                         isMeasuring = state.isMeasuring,
                         measurePoint1 = state.measurePoint1,
@@ -414,13 +458,39 @@ fun ViewerScreen(
                                 modifier = Modifier.align(Alignment.CenterHorizontally),
                             )
                         }
+                        if (part.active) {
+                            PartBar(
+                                tool = part,
+                                scale = model.scale,
+                                onPick = viewModel.partTool::startPicking,
+                                onCancelPick = viewModel.partTool::cancelPicking,
+                                onSearch = viewModel.partTool::search,
+                                onShowList = { showPartList = true },
+                                onExport = { showPartExport = true },
+                                onClose = viewModel.partTool::close,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                        if (gaps.active) {
+                            val capture = remember(model) { if (model.rawUri == null) CaptureStore.captureOf(File(model.fileLocation)) else null }
+                            GapBar(
+                                tool = gaps,
+                                scale = model.scale,
+                                onStep = viewModel.gapTool::step,
+                                onAddPhotos = capture?.let { { scope.launch { onAddPhotos(it.name, saveView(context, controller.view)) } } },
+                                onClose = viewModel.gapTool::close,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
                     }
                     BottomControls(
                         renderMode = state.renderMode,
                         isMeasuring = state.isMeasuring,
+                        isPartToolOpen = part.active,
                         isSectioning = state.section != null,
                         onRenderMode = viewModel::setRenderMode,
                         onToggleMeasure = viewModel::toggleMeasureMode,
+                        onTogglePartTool = viewModel::togglePartTool,
                         onToggleSection = viewModel::toggleSection,
                         onSnapshot = { showSnapshot = true },
                         modifier = Modifier
@@ -446,6 +516,8 @@ fun ViewerScreen(
                             onToggleProjection = viewModel::toggleProjection,
                             onPreset = controller::applyPreset,
                             onFit = controller::fitView,
+                            gapsOpen = gaps.active,
+                            onToggleGaps = viewModel::toggleGapTool,
                             hasPhotoColours = model?.mesh?.colours != null,
                             photoColours = state.photoColours,
                             onTogglePhotoColours = viewModel::togglePhotoColours,
@@ -464,7 +536,7 @@ fun ViewerScreen(
                         EmptyLayout(
                             isLandscape = isLandscape,
                             hasRecents = state.recentFiles.isNotEmpty(),
-                            intro = { m -> EmptyState(onOpen = launchPicker, onCapture = { onOpenCapture(true) }, modifier = m) },
+                            intro = { m -> EmptyState(onOpen = launchPicker, onCapture = { onOpenCapture(true) }, onMeasure = onMeasurePhoto, modifier = m) },
                             recents = { m ->
                                 RecentSection(
                                     entries = state.recentFiles,
@@ -583,6 +655,30 @@ fun ViewerScreen(
         )
     }
 
+    val editing = part.editing
+    if (editing != null && model != null) {
+        PartDimensionDialog(
+            dimension = editing,
+            exists = part.part[editing.number] != null,
+            scale = model.scale,
+            onSave = viewModel.partTool::save,
+            onRemove = { viewModel.partTool.remove(editing.number) },
+            onDismiss = viewModel.partTool::cancelEditing,
+        )
+    } else if (showPartList && model != null) {
+        PartListSheet(tool = part, scale = model.scale, onEdit = viewModel.partTool::edit, onDismiss = { showPartList = false })
+    }
+
+    if (showPartExport && model != null) {
+        PartExportSheet(
+            model = model,
+            part = part.part,
+            controller = controller,
+            onDismiss = { showPartExport = false },
+            onMessage = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } },
+        )
+    }
+
     if (showLocation && model != null) {
         FileLocationDialog(
             model = model,
@@ -630,6 +726,8 @@ private fun ThemeToggleButton(dark: Boolean, onToggle: () -> Unit) {
 /** Lets Compose UI (e.g. the reset button) talk to the underlying GL view. */
 class ViewportController {
     internal var view: ModelSurfaceView? = null
+    /** The camera of the last drawn frame, for overlays that follow the model (only while the part tool is open). */
+    internal var frame by mutableStateOf<PickFrame?>(null)
     fun resetCamera() {
         view?.resetCamera()
     }
@@ -640,6 +738,10 @@ class ViewportController {
 
     fun fitView() {
         view?.fitView()
+    }
+
+    fun lookAt(point: FloatArray, from: FloatArray, size: Float) {
+        view?.lookAt(point, from, size)
     }
 }
 
@@ -664,6 +766,9 @@ private fun ModelViewport(
     fillSection: Boolean,
     onStencilSupport: (Boolean) -> Unit,
     onPointPicked: (FloatArray, Boolean) -> Unit,
+    part: PartToolState,
+    onPartTapped: (Int) -> Unit,
+    onPartPoint: (FloatArray, Int?) -> Unit,
     controller: ViewportController,
     onRenderError: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -672,6 +777,8 @@ private fun ModelViewport(
     val currentOnError by rememberUpdatedState(onRenderError)
     val currentOnPointPicked by rememberUpdatedState(onPointPicked)
     val currentOnStencil by rememberUpdatedState(onStencilSupport)
+    val currentOnPartTapped by rememberUpdatedState(onPartTapped)
+    val currentOnPartPoint by rememberUpdatedState(onPartPoint)
     var surfaceView by remember { mutableStateOf<ModelSurfaceView?>(null) }
 
     AndroidView(
@@ -680,6 +787,9 @@ private fun ModelViewport(
             ModelSurfaceView(context).also { view ->
                 view.onRenderError = { message -> currentOnError(message) }
                 view.onStencilSupport = { supported -> currentOnStencil(supported) }
+                view.onPartTapped = { number -> currentOnPartTapped(number) }
+                view.onPartPoint = { point, centreOf -> currentOnPartPoint(point, centreOf) }
+                view.onFrame = { frame -> controller.frame = frame }
                 controller.view = view
                 surfaceView = view
             }
@@ -694,6 +804,13 @@ private fun ModelViewport(
             view.setMesh(mesh)
             view.isMeasureMode = isMeasuring
             view.snapToVertices = snapToVertices
+            view.partDimensions = if (part.active) part.part.dimensions else null
+            view.partTap = when (part.picking) {
+                null -> PartTap.SELECT
+                PartPick.DISTANCE -> PartTap.POINT_OR_CENTRE
+                PartPick.CIRCLE -> PartTap.POINT
+            }
+            view.reportFrames = part.active
             view.setDiagnosticOverlay(diagnosticOverlay)
             view.setSection(section, fillSection)
             view.onPointPicked = { point, snapped -> currentOnPointPicked(point, snapped) }
@@ -729,9 +846,11 @@ private fun ModelViewport(
 private fun BottomControls(
     renderMode: RenderMode,
     isMeasuring: Boolean,
+    isPartToolOpen: Boolean,
     isSectioning: Boolean,
     onRenderMode: (RenderMode) -> Unit,
     onToggleMeasure: () -> Unit,
+    onTogglePartTool: () -> Unit,
     onToggleSection: () -> Unit,
     onSnapshot: () -> Unit,
     modifier: Modifier = Modifier,
@@ -742,52 +861,61 @@ private fun BottomControls(
         Triple(RenderMode.SHADED_EDGES, RenderModeIcons.Edges, stringResource(R.string.mode_edges_desc)),
         Triple(RenderMode.WIREFRAME, RenderModeIcons.Wire, stringResource(R.string.mode_wire_desc)),
     )
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-            tonalElevation = 3.dp,
-        ) {
-            Row(
-                Modifier
-                    .padding(4.dp)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+    BoxWithConstraints(modifier) {
+        // The tool buttons keep their full size; on narrow phones the gaps and the view selector give way.
+        val gap = if (maxWidth < 380.dp) 4.dp else 8.dp
+        val modeWidth = ((maxWidth - 12.dp - (48.dp + gap) * 4) / 3).coerceIn(36.dp, 48.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                tonalElevation = 3.dp,
             ) {
-                modes.forEach { (mode, icon, description) ->
-                    val selected = mode == renderMode
-                    Surface(
-                        selected = selected,
-                        onClick = { onRenderMode(mode) },
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(width = 48.dp, height = 40.dp)
-                            .semantics {
-                                role = Role.RadioButton
-                                contentDescription = description
-                            },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                Row(
+                    Modifier
+                        .padding(4.dp)
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    modes.forEach { (mode, icon, description) ->
+                        val selected = mode == renderMode
+                        Surface(
+                            selected = selected,
+                            onClick = { onRenderMode(mode) },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(width = modeWidth, height = 40.dp)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    contentDescription = description
+                                },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                            }
                         }
                     }
                 }
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        // Tool toggles: brand cyan while active, and announced as on/off.
-        ToolToggle(isMeasuring, onToggleMeasure) {
-            Icon(Icons.Outlined.Straighten, contentDescription = stringResource(R.string.measure))
-        }
-        Spacer(Modifier.width(8.dp))
-        ToolToggle(isSectioning, onToggleSection) {
-            Icon(RenderModeIcons.Section, contentDescription = stringResource(R.string.section), modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(8.dp))
-        FilledTonalIconButton(onClick = onSnapshot, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Outlined.PhotoCamera, contentDescription = stringResource(R.string.snapshot_title))
+            Spacer(Modifier.width(gap))
+            // Tool toggles: brand cyan while active, and announced as on/off.
+            ToolToggle(isMeasuring, onToggleMeasure) {
+                Icon(Icons.Outlined.Straighten, contentDescription = stringResource(R.string.measure))
+            }
+            Spacer(Modifier.width(gap))
+            ToolToggle(isPartToolOpen, onTogglePartTool) {
+                Icon(Icons.Outlined.Adjust, contentDescription = stringResource(R.string.part_tool))
+            }
+            Spacer(Modifier.width(gap))
+            ToolToggle(isSectioning, onToggleSection) {
+                Icon(RenderModeIcons.Section, contentDescription = stringResource(R.string.section), modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(gap))
+            FilledTonalIconButton(onClick = onSnapshot, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = stringResource(R.string.snapshot_title))
+            }
         }
     }
 }
@@ -973,6 +1101,8 @@ private fun ViewRail(
     onToggleProjection: () -> Unit,
     onPreset: (ViewPreset) -> Unit,
     onFit: () -> Unit,
+    gapsOpen: Boolean,
+    onToggleGaps: () -> Unit,
     hasPhotoColours: Boolean,
     photoColours: Boolean,
     onTogglePhotoColours: () -> Unit,
@@ -1010,6 +1140,9 @@ private fun ViewRail(
                 val side: @Composable () -> Unit = { RailButton(Icons.AutoMirrored.Outlined.ViewSidebar, stringResource(R.string.view_side), stringResource(R.string.view_side_desc), compact, { onPreset(ViewPreset.SIDE) }) }
                 val iso: @Composable () -> Unit = { RailButton(Icons.Outlined.ViewInAr, stringResource(R.string.view_iso), stringResource(R.string.view_iso_desc), compact, { onPreset(ViewPreset.ISO) }) }
                 val fit: @Composable () -> Unit = { RailButton(Icons.Outlined.CenterFocusStrong, stringResource(R.string.view_fit), stringResource(R.string.view_fit_desc), compact, onFit) }
+                val gaps: @Composable () -> Unit = {
+                    RailButton(Icons.Outlined.BrokenImage, stringResource(R.string.gap_title), stringResource(R.string.gap_show), compact, onToggleGaps, selected = gapsOpen)
+                }
                 // Photo colours: a separate option (own divider, below Fit), only for models that have colours.
                 val photo: @Composable () -> Unit = {
                     RailButton(
@@ -1024,20 +1157,17 @@ private fun ViewRail(
                     HorizontalDivider(Modifier.width(88.dp).padding(vertical = 2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { top(); front() }
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { side(); iso() }
-                    if (hasPhotoColours) {
-                        HorizontalDivider(Modifier.width(88.dp).padding(vertical = 2.dp))
-                        photo()
-                    }
+                    HorizontalDivider(Modifier.width(88.dp).padding(vertical = 2.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { gaps(); if (hasPhotoColours) photo() }
                 } else {
                     projectionButton()
                     HorizontalDivider(Modifier.width(32.dp).padding(vertical = 2.dp))
                     top(); front(); side(); iso()
                     HorizontalDivider(Modifier.width(32.dp).padding(vertical = 2.dp))
                     fit()
-                    if (hasPhotoColours) {
-                        HorizontalDivider(Modifier.width(32.dp).padding(vertical = 2.dp))
-                        photo()
-                    }
+                    HorizontalDivider(Modifier.width(32.dp).padding(vertical = 2.dp))
+                    gaps()
+                    if (hasPhotoColours) photo()
                 }
             } else {
                 RailButton(Icons.Outlined.ChevronLeft, stringResource(R.string.view_rail), stringResource(R.string.view_rail_expand), compact, onToggleExpanded)
@@ -1102,7 +1232,7 @@ private fun PanelItem(
 }
 
 @Composable
-private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, onMeasure: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1136,6 +1266,11 @@ private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, modifier: Modi
             Icon(Icons.Outlined.CameraAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.capture_object))
+        }
+        TextButton(onClick = onMeasure, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.accentText)) {
+            Icon(Icons.Outlined.Straighten, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.photosize_photo))
         }
     }
 }
@@ -1185,6 +1320,7 @@ private fun ModelInfoSheet(
         when (scale.source) {
             UnitSource.FILE -> R.string.unit_source_file
             UnitSource.USER -> R.string.unit_source_user
+            UnitSource.CALIBRATED -> R.string.unit_source_calibrated
             UnitSource.ASSUMED -> R.string.unit_source_assumed
         },
     )
