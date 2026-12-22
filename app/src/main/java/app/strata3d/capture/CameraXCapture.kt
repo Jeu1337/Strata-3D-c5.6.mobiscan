@@ -1,16 +1,13 @@
 package app.strata3d.capture
 
-import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
-import android.hardware.camera2.CameraCharacteristics
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Size
-import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -26,6 +23,7 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.LifecycleOwner
 import app.strata3d.capture.camera.CameraGeometry
 import app.strata3d.capture.camera.DeviceGuards
+import app.strata3d.capture.camera.LensData
 import app.strata3d.capture.format.CameraInfo
 import app.strata3d.capture.format.CaptureManifest
 import app.strata3d.capture.format.CaptureState
@@ -572,33 +570,18 @@ class CameraXCapture(
         )
     }
 
-    // Camera characteristics for intrinsics, read once when the camera is bound (main thread).
-    private var activeW = 0
-    private var activeH = 0
-    private var pixelArrayW: Int? = null
-    private var focalMm: Double? = null
-    private var sensorWidthMm: Double? = null
-    private var calibration: FloatArray? = null
+    /** Read once when the camera is bound (main thread). */
+    private var lens: LensData? = null
 
-    @SuppressLint("UnsafeOptInUsageError")
     private fun readCameraInfo(cam: Camera, ic: ImageCapture): CameraInfo {
-        val c2 = Camera2CameraInfo.from(cam.cameraInfo)
-        val active = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
-        activeW = active?.width() ?: 0
-        activeH = active?.height() ?: 0
-        pixelArrayW = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)?.width
-        focalMm = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)?.firstOrNull()?.toDouble()
-        val physical = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        sensorWidthMm = physical?.width?.toDouble()
-        calibration = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION)
+        val l = LensData.of(cam.cameraInfo).also { lens = it }
         val res = ic.resolutionInfo?.resolution
         val source = intrinsicsFor(res?.width ?: 0, res?.height ?: 0)?.second ?: IntrinsicsSource.ASSUMED
         // Image size and source are confirmed from the first saved photo (resolution info can lag the binding).
-        return CameraInfo(c2.cameraId, res?.width ?: 0, res?.height ?: 0, focalMm, sensorWidthMm, physical?.height?.toDouble(), source)
+        return CameraInfo(l.cameraId, res?.width ?: 0, res?.height ?: 0, l.focalMm, l.sensorWidthMm, l.sensorHeightMm, source)
     }
 
-    private fun intrinsicsFor(w: Int, h: Int): Pair<Intrinsics, IntrinsicsSource>? =
-        CameraGeometry.intrinsics(w, h, activeW, activeH, pixelArrayW, focalMm, sensorWidthMm, calibration)
+    private fun intrinsicsFor(w: Int, h: Int): Pair<Intrinsics, IntrinsicsSource>? = lens?.intrinsics(w, h)
 
     companion object {
         private const val TAG = "CameraXCapture"

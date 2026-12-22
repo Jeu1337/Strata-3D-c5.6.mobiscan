@@ -36,6 +36,14 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
             android:theme="@style/Theme.Strata" />
 
+        <!-- Measuring in a photo with a bank card in it. Portrait only, like the capture. -->
+        <activity
+            android:name=".measure.ui.PhotoMeasureActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:theme="@style/Theme.Strata" />
+
         <!-- configChanges: avoid tearing down the GL context (and re-uploading the model) on rotation. -->
         <activity
             android:name=".MainActivity"

@@ -202,6 +202,8 @@ fun ViewerScreen(
     onOpenCapture: (startNew: Boolean) -> Unit = {},
     /** Opens capture to add photos to the capture with this id; the picture shows the side to photograph. */
     onAddPhotos: (captureId: String, side: File?) -> Unit = { _, _ -> },
+    /** Opens measuring in a photo. */
+    onMeasurePhoto: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val part by viewModel.partTool.state.collectAsStateWithLifecycle()
@@ -534,7 +536,7 @@ fun ViewerScreen(
                         EmptyLayout(
                             isLandscape = isLandscape,
                             hasRecents = state.recentFiles.isNotEmpty(),
-                            intro = { m -> EmptyState(onOpen = launchPicker, onCapture = { onOpenCapture(true) }, modifier = m) },
+                            intro = { m -> EmptyState(onOpen = launchPicker, onCapture = { onOpenCapture(true) }, onMeasure = onMeasurePhoto, modifier = m) },
                             recents = { m ->
                                 RecentSection(
                                     entries = state.recentFiles,
@@ -1230,7 +1232,7 @@ private fun PanelItem(
 }
 
 @Composable
-private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, modifier: Modifier = Modifier) {
+private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, onMeasure: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1264,6 +1266,11 @@ private fun EmptyState(onOpen: () -> Unit, onCapture: () -> Unit, modifier: Modi
             Icon(Icons.Outlined.CameraAlt, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.capture_object))
+        }
+        TextButton(onClick = onMeasure, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.accentText)) {
+            Icon(Icons.Outlined.Straighten, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.photosize_photo))
         }
     }
 }

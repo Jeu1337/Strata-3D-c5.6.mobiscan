@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Strata-3D"
 include(":app")
+// Free measuring with ARCore, only for your own phone (see ar/README.md).
+if (providers.gradleProperty("strata.withAr").orNull == "true") include(":ar")

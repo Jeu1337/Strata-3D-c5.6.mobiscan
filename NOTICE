@@ -28,3 +28,10 @@ meshoptimizer (https://github.com/zeux/meshoptimizer): app/src/main/java/app/str
 is a Kotlin port of meshoptimizer's reference decoder (meshopt_decoder_reference.js).
 Copyright (c) 2016-2026 Arseny Kapoulkine. Licensed under the MIT License;
 see third_party/meshoptimizer-LICENSE.md.
+
+Not part of the released app
+----------------------------
+ARCore SDK for Android (https://developers.google.com/ar), used only by the optional module ar/ for measuring without a
+card. It is NOT open source (ARCore Additional Terms of Service, https://developers.google.com/ar/develop/terms).
+Nothing of it is in this repository, and the normal build doesn't download it. An app built with
+-Pstrata.withAr=true contains it and must not be distributed: the GNU AGPL doesn't allow the combination.

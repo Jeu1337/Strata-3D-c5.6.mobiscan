@@ -182,7 +182,7 @@ class CaptureActivity : ComponentActivity() {
 
 /** Asks for the camera permission before the capture screen opens. */
 @Composable
-private fun Preflight(onReady: () -> Unit, onBack: () -> Unit) {
+internal fun Preflight(onReady: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
