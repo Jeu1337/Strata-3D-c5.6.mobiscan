@@ -3,6 +3,7 @@ package app.strata3d.capture.format
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
@@ -59,6 +60,34 @@ class CaptureStore(val root: File) {
     }
 
     /**
+     * Where a finished capture ends before more photos are added to it, so that [restore] can take them back.
+     * New photos are numbered from [lastIndex] + 1 and belong to [session].
+     */
+    class End(val manifest: CaptureManifest, val lastIndex: Int, val session: Int, internal val framesBytes: Long)
+
+    /** Prepares the capture in [dir] for more photos. */
+    fun end(dir: File): End {
+        val manifest = readManifest(dir)
+        val frames = File(dir, FRAMES)
+        // A line cut short when the app was killed would swallow the next one.
+        if (frames.length() > 0 && !endsWithNewline(frames)) FileOutputStream(frames, true).use { it.write('\n'.code) }
+        val known = readFrames(dir)
+        // Also photos without a line: none is ever overwritten.
+        val lastImage = File(dir, IMAGES).list().orEmpty().mapNotNull { it.substringBefore('.').toIntOrNull() }.maxOrNull() ?: 0
+        return End(manifest, maxOf(lastImage, known.maxOfOrNull { it.index } ?: 0), (known.maxOfOrNull { it.session } ?: 0) + 1, frames.length())
+    }
+
+    private fun endsWithNewline(f: File) = RandomAccessFile(f, "r").use { it.seek(it.length() - 1); it.read() == '\n'.code }
+
+    /** Removes everything added after [end] and leaves the rest of the capture as it was. */
+    fun restore(dir: File, end: End) {
+        val frames = File(dir, FRAMES)
+        if (frames.length() > end.framesBytes) RandomAccessFile(frames, "rw").use { it.setLength(end.framesBytes); it.fd.sync() }
+        File(dir, IMAGES).listFiles().orEmpty().filter { (it.name.substringBefore('.').toIntOrNull() ?: 0) > end.lastIndex }.forEach { it.delete() }
+        writeManifest(dir, end.manifest)
+    }
+
+    /**
      * All readable frames. A damaged line (for example the last one, if the app died mid-write) is skipped, and so
      * is a frame whose image file is missing.
      */
@@ -112,6 +141,10 @@ class CaptureStore(val root: File) {
         const val FRAMES = "frames.jsonl"
         const val IMAGES = "images"
         const val DEPTH = "depth"
+
+        /** The capture that [model] was built from (`…/captures/<id>/model/model.obj`), or null for any other file. */
+        fun captureOf(model: File): File? =
+            model.parentFile?.parentFile?.takeIf { it.parentFile?.name == DIR && File(it, MANIFEST).isFile }
 
         fun imageName(index: Int) = "$IMAGES/%06d.jpg".format(Locale.ROOT, index)
         fun depthName(index: Int) = "$DEPTH/%06d.d16".format(Locale.ROOT, index)

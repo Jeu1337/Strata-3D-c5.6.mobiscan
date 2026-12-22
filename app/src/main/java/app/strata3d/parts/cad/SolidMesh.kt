@@ -15,11 +15,14 @@ class SolidMesh(val points: DoubleArray, val faces: IntArray) {
     val pointCount: Int get() = points.size / 3
     val faceCount: Int get() = faces.size / 3
 
-    /** Six times the enclosed volume, signed by the winding; only meaningful for closed meshes. */
-    internal fun signedVolume6(): Double {
+    /**
+     * Six times the enclosed volume, signed by the winding. An open mesh is closed towards [apex] for it, which has to
+     * be the middle of its open edges then; for a closed one any place near the mesh gives the same result.
+     */
+    internal fun signedVolume6(apex: DoubleArray = points): Double {
         if (points.isEmpty()) return 0.0
-        // Relative to one corner, so that a part far from the origin keeps its precision.
-        val ox = points[0]; val oy = points[1]; val oz = points[2]
+        // Relative to a place on the mesh, so that a part far from the origin keeps its precision.
+        val ox = apex[0]; val oy = apex[1]; val oz = apex[2]
         var sum = 0.0
         for (f in 0 until faceCount) {
             val a = faces[f * 3] * 3; val b = faces[f * 3 + 1] * 3; val c = faces[f * 3 + 2] * 3
@@ -64,8 +67,8 @@ class SolidMesh(val points: DoubleArray, val faces: IntArray) {
                 kept++
             }
             val solid = SolidMesh(points.copyOf(ids.size * 3), faces.copyOf(kept * 3))
-            solid.alignNeighbours(checkpoint)
-            if (solid.signedVolume6() < 0) for (f in 0 until solid.faceCount) solid.turn(f)
+            val apex = solid.alignNeighbours(checkpoint) ?: solid.points
+            if (solid.signedVolume6(apex) < 0) for (f in 0 until solid.faceCount) solid.turn(f)
             return solid
         }
 
@@ -82,8 +85,10 @@ class SolidMesh(val points: DoubleArray, val faces: IntArray) {
     /**
      * Turns single triangles that face the other way than their neighbours, as scans have them: CAD programs take only a
      * consistent surface for a solid. In every connected piece the larger part by area decides.
+     *
+     * Returns the middle of the open edges, or null when there are none.
      */
-    private fun alignNeighbours(checkpoint: () -> Unit) {
+    private fun alignNeighbours(checkpoint: () -> Unit): DoubleArray? {
         val edges = LongIntMap(faces.size / 2)
         val first = IntArray(faces.size)
         val second = IntArray(faces.size) { -1 }
@@ -125,6 +130,16 @@ class SolidMesh(val points: DoubleArray, val faces: IntArray) {
             val turned: Byte = if (balance >= 0) -1 else 1
             for (i in 0 until end) if (side[queue[i]] == turned) turn(queue[i])
         }
+        val middle = DoubleArray(3)
+        var open = 0
+        for (e in 0 until edges.size) {
+            if (second[e] != -1) continue
+            open++
+            for (corner in intArrayOf(faces[first[e]], faces[nextSlot(first[e])])) for (q in 0 until 3) middle[q] += points[corner * 3 + q]
+        }
+        if (open == 0) return null
+        for (q in 0 until 3) middle[q] /= 2.0 * open
+        return middle
     }
 
     private fun nextSlot(slot: Int) = if (slot % 3 == 2) slot - 2 else slot + 1

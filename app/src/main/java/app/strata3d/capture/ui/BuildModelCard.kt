@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.strata3d.R
@@ -72,6 +73,8 @@ fun BuildModelCard(
     onSize: () -> Unit = {},
     preview: androidx.compose.ui.graphics.ImageBitmap? = null,
     onExport: () -> Unit = {},
+    /** Photos that were added after the model was built. */
+    newPhotos: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val state = when {
@@ -81,7 +84,7 @@ fun BuildModelCard(
     }
     when (state) {
         State.RUNNING -> Building(status!!, onCancel, modifier)
-        State.DONE -> Ready(status!!, size, onSize, preview, onOpen, onExport, review, onReviewChange, onBuild, modifier)
+        State.DONE -> Ready(status!!, size, onSize, preview, onOpen, onExport, newPhotos, review, onReviewChange, onBuild, modifier)
         State.FAILED -> Failed(if (interrupted) status!!.copy(error = Error.INTERRUPTED) else status!!, onBuild, modifier)
         State.REVIEW -> Paused(status!!, onCheckBox, onCancel, modifier)
         State.CANCELLED, null -> Start(cancelled = state == State.CANCELLED, enabled = !buildingElsewhere, review, onReviewChange, onBuild, modifier)
@@ -183,7 +186,7 @@ private fun Paused(s: ReconStatus, onCheckBox: () -> Unit, onCancel: () -> Unit,
 @Composable
 private fun Ready(
     s: ReconStatus, size: ModelSize.Record?, onSize: () -> Unit, preview: androidx.compose.ui.graphics.ImageBitmap?,
-    onOpen: () -> Unit, onExport: () -> Unit, review: Boolean, onReviewChange: (Boolean) -> Unit, onBuild: () -> Unit, modifier: Modifier,
+    onOpen: () -> Unit, onExport: () -> Unit, newPhotos: Int, review: Boolean, onReviewChange: (Boolean) -> Unit, onBuild: () -> Unit, modifier: Modifier,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Panel(Modifier) {
@@ -212,6 +215,9 @@ private fun Ready(
             if (s.photos > 0 && s.photos > s.placed) {
                 Text(stringResource(R.string.recon_ready_gaps, s.photos - s.placed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (newPhotos > 0) {
+                Text(pluralStringResource(R.plurals.recon_ready_new_photos, newPhotos, newPhotos), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             // Real size: the model's height x width x depth once sized, otherwise an honest "Size not set".
             val dims = size?.dimensionsMm
             Row(Modifier.fillMaxWidth().clickable(onClick = onSize).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +237,8 @@ private fun Ready(
             Text(stringResource(R.string.export_model), modifier = Modifier.padding(start = 8.dp))
         }
         ReviewSwitch(review, onReviewChange)
-        OutlinedButton(onClick = onBuild, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_build_again)) }
+        if (newPhotos > 0) Button(onClick = onBuild, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_build_again)) }
+        else OutlinedButton(onClick = onBuild, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_build_again)) }
     }
 }
 

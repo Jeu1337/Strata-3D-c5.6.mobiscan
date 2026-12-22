@@ -41,6 +41,8 @@
   sizes give the model its scale. Export a package for Claude 3D Builds with every dimension.
 - **CAD export:** any open model as **STEP** (a solid for CAD programs), **3MF**, **STL**, **OBJ**, **PLY** or **DXF** in
   millimetres. Choose fewer triangles and zip the file to make it small, then send it by e-mail, share it or save it.
+- **Gaps:** shows one after the other where a scan is incomplete, seen from the right side. For scans made in the app you
+  can take the missing photos right there, or add some from the gallery, and build the model again.
 - **Section:** cut the model along X, Y or Z with a slider, to look inside. Closed models get a filled cut that
   shows wall thickness.
 - **Mesh check:** Model info finds open edges, non-manifold edges, flipped, zero-area and inside-out geometry on

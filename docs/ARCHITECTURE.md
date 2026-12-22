@@ -14,7 +14,7 @@ Openize Drako decoder.
 |---|---|---|
 | `app.strata3d.model` | File parsing and decoding: STL, OBJ, PLY, 3MF, glTF/GLB, `.zip` packages, Draco, meshopt. Produces a `Mesh`. | **No.** Pure JVM, so it is fully unit-testable. |
 | `app.strata3d.render` | `ModelSurfaceView` (GLSurfaceView + gestures), `ModelRenderer` (GL thread), `OrbitCamera`, `Raycaster` and `MeasurePicker` (measurement picking), GLSL `Shaders`. | Yes |
-| `app.strata3d.parts` | Part dimensions: `HoleDetector` (with `FaceGraph`, `CylinderFit`), `PartDimension` and `PartScale`, `FeaturePicker` and `PartMarkers`, `PartReport`; `PartStore` keeps them on the phone. | **No**, except `PartStore` |
+| `app.strata3d.parts` | Part dimensions: `HoleDetector` (with `FaceGraph`, `CylinderFit`), `GapFinder`, `PartDimension` and `PartScale`, `FeaturePicker` and `PartMarkers`, `PartReport`; `PartStore` keeps them on the phone. | **No**, except `PartStore` |
 | `app.strata3d.parts.cad` | Export for CAD programs: `CadFormat`, `SolidMesh`, `StepWriter`, `MeshWriters`, `MeshReducer`, `Deviation`. | **No.** Pure JVM. |
 | `app.strata3d.ui` | `ViewerScreen` (Compose UI), `ViewerViewModel` (state + loading), `theme/` (colours, persisted theme choice). | Yes |
 | `app.strata3d.util` | `FileLocationHelper`: turns content URIs into readable paths. | Yes |
@@ -162,6 +162,26 @@ The part tool gives a scan the sizes that were measured on the real part. `ui/Pa
   position, the numbered picture, and up to eight photos of the capture (made smaller, without their metadata). Sharing
   sends single files, because Claude 3D Builds doesn't list .zip among the files it opens; saving puts them into one
   .zip, and so does sharing with "Compress" switched on.
+
+## Gaps and added photos
+
+- **Finding gaps** (`parts/GapFinder`): the reconstruction leaves out every surface that no photo saw (texrecon drops
+  unseen faces, and the ground is cut away), so each closed line of open edges is the rim of a gap. The direction to
+  photograph from is the normal of the area inside the rim. Two gaps that touch in a corner are taken apart. The end of a
+  through hole in a missing underside is part of that gap, not a gap of its own. Gaps under 2% of the model's diagonal are
+  only counted.
+- **The underside** faces the ground. It is shown last and marked as not reachable: photos would need the part turned
+  over, and two positions can't be joined yet.
+- **Showing them** (`ui/GapTool`, `ui/GapToolUi`): the rims use the mesh check's overlay, and `OrbitCamera.lookAt` turns
+  to the gap.
+- **Adding photos** (`CameraXCapture` with `addTo`): new photos are numbered after the last one. `CaptureStore.end`
+  remembers where the capture ended, and `restore` takes back exactly what came after. The tap starts the shutter but
+  leaves the marked object alone. Coverage isn't changed, because the heading of the motion sensors starts anew each time
+  (`session` in [CAPTURE_FORMAT.md](CAPTURE_FORMAT.md)).
+- **From the gallery** (`capture/PhotoImport`): JPEGs are copied without their location, other formats are converted. They
+  have no orientation; the reconstruction uses the ones that do.
+- **Building again** starts from all photos. The old model stays until the new one is complete. The new geometry has
+  another fingerprint, so sizes entered with the part tool have to be entered again.
 
 ## CAD export
 

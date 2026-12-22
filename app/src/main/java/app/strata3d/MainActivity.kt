@@ -66,6 +66,13 @@ class MainActivity : ComponentActivity() {
                                 .putExtra(CaptureActivity.EXTRA_START_NEW, startNew),
                         )
                     },
+                    onAddPhotos = { captureId, side ->
+                        startActivity(
+                            Intent(this@MainActivity, CaptureActivity::class.java)
+                                .putExtra(CaptureActivity.EXTRA_ADD_TO, captureId)
+                                .putExtra(CaptureActivity.EXTRA_SIDE, side?.path),
+                        )
+                    },
                 )
             }
         }

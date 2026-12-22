@@ -174,6 +174,9 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         },
     )
 
+    /** The places the photos of a scan didn't show. */
+    val gapTool = GapTool(viewModelScope)
+
     init {
         // Remove temporary snapshot files left over from earlier sessions (off the main thread).
         viewModelScope.launch(Dispatchers.IO) { SnapshotExporter.cleanUp(application) }
@@ -247,6 +250,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         }
         diagnosticsJob?.cancel()
         partTool.close()
+        gapTool.close()
         loadJob = viewModelScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
@@ -308,6 +312,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
                 val loaded = outcome.model
                 _state.update { it.copy(model = loaded, loading = false, loadingName = null) }
                 partTool.open(loaded.mesh)
+                gapTool.open(loaded.mesh)
                 // Record in Recent Files (permissions persisted only where Android grants them), then ask the
                 // UI for a thumbnail of what is now on screen.
                 val entry = recentStore.record(
@@ -416,11 +421,20 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
     /** Opens or closes the part tool. It and the measuring tool both use taps on the model, so one closes the other. */
     fun togglePartTool() {
         if (!partTool.state.value.active && _state.value.isMeasuring) toggleMeasureMode()
+        gapTool.close()
         partTool.toggle()
+    }
+
+    /** Opens or closes the tour of the gaps. Its bar takes the place of the part tool's. */
+    fun toggleGapTool() {
+        if (_state.value.isMeasuring) toggleMeasureMode()
+        partTool.close()
+        gapTool.toggle()
     }
 
     fun toggleMeasureMode() {
         partTool.close()
+        gapTool.close()
         _state.update {
             val next = !it.isMeasuring
             it.copy(
@@ -563,6 +577,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         diagnosticsJob?.cancel()
         if (cacheModelFile.exists()) cacheModelFile.delete()
         partTool.open(null)
+        gapTool.open(null)
         _state.update {
             it.copy(
                 model = null,

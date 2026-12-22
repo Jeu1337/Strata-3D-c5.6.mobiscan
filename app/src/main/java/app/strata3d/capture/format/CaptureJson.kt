@@ -201,6 +201,7 @@ object CaptureJson {
         f.focusDiopters?.let { field("focusDiopters", it) }
         field("sharpness", f.sharpness)
         if (f.manual) field("manual", true)
+        if (f.session != 0) field("session", f.session)
         f.depth?.let { d ->
             key("depth").obj {
                 field("file", d.file)
@@ -244,6 +245,7 @@ object CaptureJson {
             depth = depth,
             orientation = orientationOf(o.get("orientation")),
             rotationDegrees = (o.get("rotationDegrees").asInt() ?: 0).let { if (it in setOf(0, 90, 180, 270)) it else 0 },
+            session = o.get("session").asInt() ?: 0,
         )
     }
 

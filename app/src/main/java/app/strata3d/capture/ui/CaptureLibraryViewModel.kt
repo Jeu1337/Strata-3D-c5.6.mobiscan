@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import android.util.Log
+import app.strata3d.capture.PhotoImport
 import app.strata3d.capture.export.DocumentDestination
 import app.strata3d.capture.export.ExportJobs
 import app.strata3d.capture.export.SafeExport
@@ -121,6 +122,22 @@ class CaptureLibraryViewModel(app: Application) : AndroidViewModel(app) {
         }
         synchronized(thumbnails) { thumbnails[capture.id] = bmp }
         return bmp
+    }
+
+    /** Copies [photos] into the finished capture [id]; [done] gets null when that failed as a whole. */
+    fun addPhotos(id: String, photos: List<Uri>, done: (PhotoImport.Result?) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    PhotoImport.add(getApplication<Application>().contentResolver, store, id, photos)
+                } catch (e: java.io.IOException) {
+                    Log.e(TAG, "adding photos to $id", e)
+                    null
+                }
+            }
+            refresh()
+            done(result)
+        }
     }
 
     fun rename(capture: StoredCapture, name: String) {

@@ -72,6 +72,20 @@
     <string name="capture_photo_failed">The last photo couldn\'t be saved. Smart shutter paused</string>
     <string name="capture_no_sensors">This phone has no motion sensors for the smart shutter. Use the manual shutter</string>
     <string name="capture_count">%1$d · 40 or more</string>
+    <!-- Photos added to a finished capture. -->
+    <string name="capture_add_camera">Take more photos</string>
+    <string name="capture_add_gallery">From gallery</string>
+    <plurals name="capture_added">
+        <item quantity="one">%d photo added</item>
+        <item quantity="other">%d photos added</item>
+    </plurals>
+    <string name="capture_import_some">%1$d photos added, %2$d couldn\'t be read.</string>
+    <string name="capture_import_failed">The photos couldn\'t be added.</string>
+    <string name="capture_add_hint">The part has to lie exactly as it did for the first photos. Start with a view the scan already has, then move to the gap.</string>
+    <string name="capture_side_desc">The model from the side to photograph</string>
+    <string name="capture_tap_side">Tap the part to start</string>
+    <string name="capture_keep_moving_side">Move on to the next angle</string>
+    <string name="capture_leave_added_title">Keep the new photos?</string>
     <string name="capture_mode_smart">Smart</string>
     <string name="capture_mode_manual">Manual</string>
     <string name="capture_pause_short">Pause</string>
