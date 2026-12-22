@@ -185,6 +185,12 @@ class ModelSurfaceView(context: Context) : GLSurfaceView(context) {
         requestRender()
     }
 
+    /** Turns to [point], seen from the direction [from], with [size] around it on screen. */
+    fun lookAt(point: FloatArray, from: FloatArray, size: Float) {
+        camera.lookAt(point, from, size)
+        requestRender()
+    }
+
     /** GPU size limits, or null until the GL surface exists. */
     val gpuLimits: GpuLimits? get() = renderer.gpuLimits
 

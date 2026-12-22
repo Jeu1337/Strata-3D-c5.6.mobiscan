@@ -1,5 +1,6 @@
 package app.strata3d.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import app.strata3d.R
+import app.strata3d.measure.ui.PhotoMeasureActivity
 import app.strata3d.model.LengthFormat
 import app.strata3d.model.Mesh
 import app.strata3d.model.ModelScale
@@ -241,6 +244,7 @@ internal fun PartDimensionDialog(
     val save = {
         if (valid) onSave(dimension.copy(sizeMm = sizeMm, depthMm = depthMm, note = note.trim(), forScale = forScale))
     }
+    val camera = rememberLauncherForActivityResult(PhotoMeasureActivity.ForSize()) { mm -> if (mm != null) size = PartMarkerPainter.sizeText(mm) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(dimension.number) { runCatching { focus.requestFocus() } }
 
@@ -257,7 +261,7 @@ internal fun PartDimensionDialog(
                 )
                 MmField(
                     size, { size = it }, stringResource(if (dimension.isRound) R.string.part_diameter else R.string.part_distance), sizeWrong,
-                    onDone = save, modifier = Modifier.focusRequester(focus),
+                    onDone = save, modifier = Modifier.focusRequester(focus), onCamera = { camera.launch(dimension.isRound) },
                 )
                 dimension.modelDepth?.let { modelDepth ->
                     MmField(
@@ -300,12 +304,17 @@ internal fun PartDimensionDialog(
 @Composable
 private fun MmField(
     value: String, onValue: (String) -> Unit, label: String, wrong: Boolean, onDone: () -> Unit, modifier: Modifier = Modifier, hint: String? = null,
+    /** Measures the size in a photo instead. */
+    onCamera: (() -> Unit)? = null,
 ) {
     val support = if (wrong) stringResource(R.string.part_not_a_size) else hint
     OutlinedTextField(
         value = value, onValueChange = onValue,
         label = { Text(label) },
         suffix = { Text("mm") },
+        trailingIcon = onCamera?.let {
+            { IconButton(onClick = it) { Icon(Icons.Outlined.PhotoCamera, contentDescription = stringResource(R.string.photosize_photo_short)) } }
+        },
         singleLine = true,
         isError = wrong,
         supportingText = support?.let { { Text(it) } },

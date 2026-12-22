@@ -175,8 +175,7 @@ object PartExport {
 
     /** Photos spread evenly over the capture [modelFile] was built from (…/captures/<id>/model/model.obj). */
     private fun photos(modelFile: File?): List<File> {
-        val capture = modelFile?.parentFile?.parentFile ?: return emptyList()
-        if (capture.parentFile?.name != CaptureStore.DIR) return emptyList()
+        val capture = modelFile?.let(CaptureStore::captureOf) ?: return emptyList()
         val all = File(capture, CaptureStore.IMAGES).listFiles { f -> f.extension.equals("jpg", ignoreCase = true) }?.sortedBy { it.name }.orEmpty()
         return if (all.size <= PHOTOS) all else List(PHOTOS) { all[it * all.size / PHOTOS] }
     }

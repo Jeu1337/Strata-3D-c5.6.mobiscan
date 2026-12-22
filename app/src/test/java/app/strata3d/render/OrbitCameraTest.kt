@@ -157,6 +157,31 @@ class OrbitCameraTest {
     }
 
     @Test
+    fun lookAtTurnsToAPlaceFromAGivenSide() {
+        val b = box(-30f, -20f, 0f, 30f, 20f, 8f)
+        val cam = camera()
+        cam.frame(b)
+        val point = floatArrayOf(30f, 3f, 4f)
+        for (from in listOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(-0.6f, 0f, 0.8f), floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 0f, -1f))) {
+            cam.lookAt(point, from, 5f)
+            finish(cam)
+            val e = eye(cam)
+            val d = floatArrayOf(e[0] - point[0], e[1] - point[1], e[2] - point[2])
+            val length = kotlin.math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            for (q in 0..2) assertEquals("from ${from.toList()}", from[q], d[q] / length, 0.002f)
+            // The place is in the middle of the picture, and what lies 5 units beside it still fits on screen.
+            val c = clip(cam, point[0], point[1], point[2])
+            assertEquals(0f, c[0] / c[3], 0.001f)
+            assertEquals(0f, c[1] / c[3], 0.001f)
+            for (axis in 0..2) for (side in listOf(-5f, 5f)) {
+                val p = point.copyOf().also { it[axis] += side }
+                val edge = clip(cam, p[0], p[1], p[2])
+                assertTrue("from ${from.toList()}", kotlin.math.abs(edge[0] / edge[3]) <= 1f && kotlin.math.abs(edge[1] / edge[3]) <= 1f)
+            }
+        }
+    }
+
+    @Test
     fun resetKeepsTheDefaultViewAndSphereFit() {
         val b = box(-10f, -20f, 0f, 10f, 20f, 5f)
         val cam = camera().apply { frame(b) }

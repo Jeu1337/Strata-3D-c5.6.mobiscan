@@ -2,6 +2,9 @@ package app.strata3d.capture.ui
 
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +18,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.strata3d.R
 import app.strata3d.capture.CameraXCapture
+import app.strata3d.capture.format.CaptureStore
 import app.strata3d.capture.recon.ModelSize
 import app.strata3d.capture.recon.ReconStatus
 import app.strata3d.capture.shutter.CoverageRings
@@ -56,7 +62,14 @@ import kotlinx.coroutines.withContext
 /** After a capture (or when a capture is opened from the library): what was captured, rename, export. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?, onDone: () -> Unit, onCheckBox: (String) -> Unit) {
+fun CaptureSummaryScreen(
+    viewModel: CaptureLibraryViewModel,
+    captureId: String?,
+    onDone: () -> Unit,
+    onCheckBox: (String) -> Unit,
+    /** Opens the camera to add photos to the capture with this id. */
+    onAddPhotos: (String) -> Unit,
+) {
     val captures by viewModel.captures.collectAsState()
     val export by viewModel.export.collectAsState()
     val message by viewModel.messages.collectAsState()
@@ -65,7 +78,24 @@ fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?,
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     var renaming by remember { mutableStateOf(false) }
+    val messageScope = rememberCoroutineScope()
     val exporter = rememberCaptureExporter(viewModel)
+    var importing by remember { mutableStateOf(false) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_IMPORT)) { photos ->
+        val id = captureId
+        if (id != null && photos.isNotEmpty()) {
+            importing = true
+            viewModel.addPhotos(id, photos) { result ->
+                importing = false
+                val text = when {
+                    result == null || result.added == 0 -> resources.getString(R.string.capture_import_failed)
+                    result.skipped > 0 -> resources.getString(R.string.capture_import_some, result.added, result.skipped)
+                    else -> resources.getQuantityString(R.plurals.capture_added, result.added, result.added)
+                }
+                messageScope.launch { snackbar.showSnackbar(text) }
+            }
+        }
+    }
 
     // Reconstruction status, read from the status file (written by the reconstruction process): every second while
     // building, otherwise every few seconds.
@@ -84,7 +114,7 @@ fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?,
     var pendingBuild by remember { mutableStateOf<String?>(null) }
     // "Review the box before building": off every time the summary opens (each object differs).
     var review by remember(captureId) { mutableStateOf(false) }
-    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+    val notificationPermission = rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { _ -> pendingBuild?.let { viewModel.startBuild(it, review) }; pendingBuild = null }
     val build: (String) -> Unit = { id ->
@@ -151,7 +181,8 @@ fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?,
                 val cells by produceState<List<List<Boolean>>?>(null, capture.id) {
                     value = withContext(Dispatchers.IO) {
                         val rings = CoverageRings(CoverageRings.Settings(cells = CameraXCapture.CELLS))
-                        val frames = viewModel.store.readFrames(capture.dir)
+                        // Photos added later start with a heading of their own, so they don't fit into the rings.
+                        val frames = viewModel.store.readFrames(capture.dir).filter { it.session == 0 }
                         frames.forEach { f -> f.orientation?.let { o -> rings.add(DeviceOrientation.of(o.x, o.y, o.z, o.w)) } }
                         if (frames.none { it.orientation != null }) null
                         else listOf(rings.cells(CoverageRings.Ring.LOWER), rings.cells(CoverageRings.Ring.UPPER))
@@ -163,6 +194,25 @@ fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?,
                 }
             }
             val running = recon?.state == ReconStatus.State.RUNNING
+            // Photos that came after the model was built aren't in it yet.
+            val newPhotos by produceState(0, capture.id, recon?.state, recon?.startedAt, m.frameCount) {
+                val built = recon?.takeIf { it.state == ReconStatus.State.DONE }?.startedAt
+                value = if (built == null) 0 else withContext(Dispatchers.IO) {
+                    java.io.File(capture.dir, CaptureStore.IMAGES).listFiles().orEmpty().count { it.lastModified() > built }
+                }
+            }
+            val open: (java.io.File) -> Unit = { model ->
+                context.startActivity(
+                    android.content.Intent(context, app.strata3d.MainActivity::class.java)
+                        .putExtra(app.strata3d.MainActivity.EXTRA_MODEL_PATH, model.path)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
+            // A failed or cancelled build leaves the model of the build before it in place.
+            val earlier by produceState<java.io.File?>(null, capture.id, recon?.state) {
+                val file = java.io.File(capture.dir, "model/model.obj")
+                value = withContext(Dispatchers.IO) { file.takeIf { it.isFile } }
+            }
             BuildModelCard(
                 status = recon,
                 interrupted = running && !reconAlive,
@@ -178,20 +228,27 @@ fun CaptureSummaryScreen(viewModel: CaptureLibraryViewModel, captureId: String?,
                 onSize = { if (!applyingSize) sizing = true },
                 preview = preview,
                 onExport = { exporting = true },
-                onOpen = {
-                    val model = java.io.File(capture.dir, recon?.model ?: return@BuildModelCard)
-                    context.startActivity(
-                        android.content.Intent(context, app.strata3d.MainActivity::class.java)
-                            .putExtra(app.strata3d.MainActivity.EXTRA_MODEL_PATH, model.path)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                    )
-                },
+                newPhotos = newPhotos,
+                onOpen = { recon?.model?.let { open(java.io.File(capture.dir, it)) } },
+                onOpenEarlier = earlier?.let { model -> { open(model) } },
             )
             export?.let { e ->
                 if (e.captureId == capture.id) {
                     Text(stringResource(R.string.capture_exporting, e.percent), style = MaterialTheme.typography.bodySmall)
                     LinearProgressIndicator(progress = { e.percent / 100f }, modifier = Modifier.fillMaxWidth())
                 }
+            }
+            // Not while a build reads the photos.
+            val canAdd = !importing && recon?.state != ReconStatus.State.REVIEW && !(running && reconAlive)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { onAddPhotos(capture.id) }, enabled = canAdd) {
+                    Icon(Icons.Outlined.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(stringResource(R.string.capture_add_camera), modifier = Modifier.padding(start = 8.dp))
+                }
+                OutlinedButton(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = canAdd) {
+                    Text(stringResource(R.string.capture_add_gallery))
+                }
+                if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { renaming = true }) { Text(stringResource(R.string.capture_rename)) }
@@ -244,4 +301,6 @@ private fun missingText(cells: List<List<Boolean>>): String {
     }
 }
 
+/** Photos from the gallery at a time. */
+private const val MAX_IMPORT = 100
 private const val KEY_ASKED_NOTIFICATIONS = "askedNotifications"

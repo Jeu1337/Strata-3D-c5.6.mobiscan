@@ -130,6 +130,8 @@ data class FrameRecord(
     val orientation: SensorOrientation? = null,
     /** Clockwise rotation (0, 90, 180, 270) that shows the stored image upright; the same as its EXIF orientation. */
     val rotationDegrees: Int = 0,
+    /** 0 for the photos of the first visit; photos added later count up. Headings only compare within one session. */
+    val session: Int = 0,
 )
 
 /** How the object marker was placed. */

@@ -93,5 +93,6 @@ An exported `.zip` also has:
 | `exposureNs`, `iso`, `focusDiopters` | Camera settings for the photo, when known |
 | `sharpness` | Variance of the Laplacian (higher is sharper; compare within a capture); 0 = not measured |
 | `manual` | `true` when the photo was taken with the manual button rather than the smart shutter |
+| `session` | Version 2: 1, 2, … for photos added to the finished capture later; absent for the first ones. Headings in `orientation` compare only within one session. Photos from the gallery have no `orientation` |
 
 Readers must skip a damaged line (the app may have stopped mid-write) and frames whose image file is missing.

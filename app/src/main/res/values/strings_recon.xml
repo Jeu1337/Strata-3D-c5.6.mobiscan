@@ -29,6 +29,11 @@
     <string name="recon_ready_stats">Built in %1$s · %2$d of %3$d photos used · %4$s points</string>
     <string name="recon_ready_gaps">%1$d photos couldn\'t be placed (plain or shiny areas). The model may have gaps there.</string>
     <string name="recon_open">Open in viewer</string>
+    <plurals name="recon_ready_new_photos">
+        <item quantity="one">%d photo was added after this model was built. Build again to use it. Sizes you entered on the model have to be entered again then.</item>
+        <item quantity="other">%d photos were added after this model was built. Build again to use them. Sizes you entered on the model have to be entered again then.</item>
+    </plurals>
+    <string name="recon_open_earlier">Open the earlier model</string>
     <string name="recon_build_again">Build again</string>
     <string name="recon_failed">Model couldn\'t be built</string>
     <string name="recon_try_again">Try again</string>

@@ -80,5 +80,27 @@
     <string name="part_export_package_hint">Leave this off for Claude 3D Builds, which takes the files one by one. A saved package is always one .zip.</string>
     <string name="part_export_working">Preparing the files…</string>
     <string name="part_export_no_target">No app on this phone can receive these files.</string>
+
+    <!-- Gaps: the places the photos of a scan didn't show. -->
+    <string name="gap_title">Gaps</string>
+    <string name="gap_show">Show gaps in the scan</string>
+    <string name="gap_close">Close gaps</string>
+    <string name="gap_searching">Looking for gaps…</string>
+    <string name="gap_failed">The search for gaps failed.</string>
+    <string name="gap_none">No gaps worth a photo. The surface is closed.</string>
+    <string name="gap_number">Gap %1$d of %2$d</string>
+    <string name="gap_previous">Previous gap</string>
+    <string name="gap_next">Next gap</string>
+    <string name="gap_width">About %1$s mm wide.</string>
+    <string name="gap_here">The red line shows where the surface is missing.</string>
+    <string name="gap_photo_hint">Photograph the part from this side. It has to lie as it did for the first photos.</string>
+    <string name="gap_underneath">This side faced the ground, so photos can\'t reach it. The app can\'t join scans of two positions yet.</string>
+    <string name="gap_not_ours">Photos can only be added to models that were built in this app.</string>
+    <string name="gap_add_photos">Add photos</string>
+    <plurals name="gap_small">
+        <item quantity="one">%d more is too small for a photo.</item>
+        <item quantity="other">%d more are too small for a photo.</item>
+    </plurals>
+
     <string name="unit_source_calibrated">from your sizes</string>
 </resources>

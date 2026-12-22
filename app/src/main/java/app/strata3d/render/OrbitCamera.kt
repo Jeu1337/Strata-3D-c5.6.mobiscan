@@ -3,6 +3,7 @@ package app.strata3d.render
 import app.strata3d.model.BoundingBox
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
@@ -135,6 +136,19 @@ class OrbitCamera internal constructor(private val clock: () -> Long) {
     fun fit() {
         val box = bounds ?: return
         startTransition(floatArrayOf(box.centerX, box.centerY, box.centerZ), yawDeg, pitchDeg, fitDistanceFor(box, yawDeg, pitchDeg))
+    }
+
+    /**
+     * Animates to look at [point] from the direction [from] (a unit vector), with a sphere of [size] around it on
+     * screen. Straight from above or below, the heading stays as it is.
+     */
+    @Synchronized
+    fun lookAt(point: FloatArray, from: FloatArray, size: Float) {
+        if (bounds == null) return
+        val flat = sqrt(from[0] * from[0] + from[1] * from[1])
+        val yaw = if (flat < 0.05f) yawDeg else Math.toDegrees(atan2(from[1], from[0]).toDouble()).toFloat()
+        val pitch = Math.toDegrees(atan2(from[2], flat).toDouble()).toFloat()
+        startTransition(point, yaw, pitch, fitDistance(size))
     }
 
     /**
@@ -340,7 +354,7 @@ class OrbitCamera internal constructor(private val clock: () -> Long) {
     }
 
     /** Distance that fits the bounding sphere (used by reset and on load, unchanged from earlier versions). */
-    private fun fitDistance(): Float {
+    private fun fitDistance(radius: Float = this.radius): Float {
         val aspect = viewportWidth.toFloat() / viewportHeight
         val tanFull = tan(Math.toRadians(FOV_Y_DEG / 2.0))
         val halfFovY = atan(tanFull * visibleHeightFraction())
