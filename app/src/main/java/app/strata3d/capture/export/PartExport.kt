@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
@@ -14,19 +15,20 @@ import app.strata3d.model.Mesh
 import app.strata3d.model.ModelScale
 import app.strata3d.parts.PartModel
 import app.strata3d.parts.PartReport
-import app.strata3d.parts.StlWriter
 import app.strata3d.parts.Vec3
+import app.strata3d.parts.cad.CadFormat
+import app.strata3d.parts.cad.Deviation
+import app.strata3d.parts.cad.SolidMesh
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Exports a part as an STL in millimetres, alone or together with what Claude 3D Builds needs to rebuild it exactly:
- * the dimensions as text, a picture with their numbers, and photos of the real part.
+ * Exports a part in millimetres: as one file for CAD programs and slicers, or together with what Claude 3D Builds needs
+ * to rebuild it exactly (the dimensions as text, a picture with their numbers, and photos of the real part).
  */
 object PartExport {
 
@@ -36,6 +38,7 @@ object PartExport {
     /** Enough to read small details, and well below the size limits of a chat. */
     private const val PHOTO_LONG_EDGE = 2000
     private const val PHOTO_QUALITY = 88
+    private const val ZIP_MIME = "application/zip"
 
     class Part(
         /** File name without an extension. */
@@ -57,12 +60,49 @@ object PartExport {
     private fun shareDir(context: Context): File =
         File(context.cacheDir, DIR).apply { mkdirs(); listFiles()?.forEach { it.deleteRecursively() } }
 
-    fun writeStl(part: Part, out: OutputStream) = StlWriter.write(part.mesh, part.scale.mmPerUnit, out)
+    /** How a part is saved for other programs: [faces] is the largest number of triangles. */
+    class CadOptions(val format: CadFormat, val faces: Int, zip: Boolean) {
+        val zip = zip && format.canBeZipped
 
-    fun stlForSharing(context: Context, part: Part): List<File> {
-        val file = File(shareDir(context), "${part.name}.stl")
-        SafeExport.write(SafeExport.FileDestination(file)) { writeStl(part, it) }
-        return listOf(file)
+        fun fileName(name: String) = if (zip) "$name-${format.extension}.zip" else "$name.${format.extension}"
+        val mime: String get() = if (zip) ZIP_MIME else format.mime
+    }
+
+    /** What was written: the number of triangles, and how far they are from the scan when there are fewer than it has. */
+    class CadResult(val faces: Int, val deviation: Deviation?)
+
+    fun writeCad(part: Part, options: CadOptions, out: OutputStream): CadResult {
+        val full = SolidMesh.of(part.mesh, part.scale.mmPerUnit)
+        val mesh = CadFormat.reduced(full, options.faces)
+        val deviation = if (mesh === full) null else Deviation.between(full, mesh)
+        if (!options.zip) {
+            options.format.write(mesh, part.name, out)
+        } else {
+            ZipOutputStream(out).use { zip ->
+                zip.putNextEntry(ZipEntry("${part.name}.${options.format.extension}"))
+                options.format.write(mesh, part.name, zip)
+                zip.closeEntry()
+            }
+        }
+        Log.i(TAG, "${options.format}: ${mesh.faceCount} of ${full.faceCount} triangles, deviation ${deviation?.typical} / ${deviation?.largest} mm")
+        return CadResult(mesh.faceCount, deviation)
+    }
+
+    /** The file of [writeCad] in the private share folder. */
+    fun cadForSharing(context: Context, part: Part, options: CadOptions): Pair<File, CadResult> {
+        val file = File(shareDir(context), options.fileName(part.name))
+        lateinit var result: CadResult
+        SafeExport.write(SafeExport.FileDestination(file)) { result = writeCad(part, options, it) }
+        return file to result
+    }
+
+    /** The package as one .zip in the private share folder. */
+    fun zippedPackageForSharing(context: Context, part: Part, view: Bitmap?): List<File> {
+        val files = packageForSharing(context, part, view)
+        val zip = File(files[0].parentFile, "${part.name}.zip")
+        SafeExport.write(SafeExport.FileDestination(zip)) { writeZip(files, it) }
+        files.forEach { it.delete() }
+        return listOf(zip)
     }
 
     /** All files of the package in the private share folder, the STL first. [view] is recycled. */
@@ -70,7 +110,7 @@ object PartExport {
         val dir = shareDir(context)
         val files = ArrayList<File>()
         val stl = File(dir, "${part.name}.stl")
-        SafeExport.write(SafeExport.FileDestination(stl)) { writeStl(part, it) }
+        SafeExport.write(SafeExport.FileDestination(stl)) { writeCad(part, CadOptions(CadFormat.STL, Int.MAX_VALUE, zip = false), it) }
         files += stl
         val picture = view?.let { bitmap ->
             File(dir, "${part.name}-numbers.png").also { file ->
@@ -96,7 +136,6 @@ object PartExport {
     /** Puts [files] into one .zip. */
     fun writeZip(files: List<File>, out: OutputStream) {
         ZipOutputStream(out).use { zip ->
-            zip.setLevel(Deflater.BEST_SPEED)
             for (file in files) {
                 zip.putNextEntry(ZipEntry(file.name))
                 file.inputStream().use { it.copyTo(zip, SafeExport.BUFFER) }
@@ -105,18 +144,34 @@ object PartExport {
         }
     }
 
-    /** A chooser for [files], with temporary read access for the receiving app only. */
-    fun shareIntent(context: Context, files: List<File>): Intent {
+    /** A chooser for [files] with every app that takes them: messengers, cloud drives, file managers, Claude. */
+    fun shareIntent(context: Context, files: List<File>): Intent = Intent.createChooser(sendIntent(context, files), null)
+
+    /** A new e-mail with [files] attached, in the e-mail app the user prefers. */
+    fun mailIntent(context: Context, files: List<File>, subject: String, text: String): Intent =
+        sendIntent(context, files).apply {
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, text)
+            // The selector decides who can receive this: only apps that write e-mails. Android would match the type of the
+            // files against it as well, and no e-mail app declares one for mailto.
+            type = null
+            selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+        }
+
+    /** [files] with temporary read access for the receiving app only. */
+    private fun sendIntent(context: Context, files: List<File>): Intent {
         val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it) }
         val send = if (uris.size == 1) {
-            Intent(Intent.ACTION_SEND).setType("model/stl").putExtra(Intent.EXTRA_STREAM, uris[0])
+            Intent(Intent.ACTION_SEND).setType(mimeOf(files[0])).putExtra(Intent.EXTRA_STREAM, uris[0])
         } else {
             Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         }
         send.clipData = ClipData.newRawUri(files[0].name, uris[0]).apply { for (u in uris.drop(1)) addItem(ClipData.Item(u)) }
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        return Intent.createChooser(send, null)
+        return send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
+
+    private fun mimeOf(file: File): String =
+        if (file.extension == "zip") ZIP_MIME else CadFormat.entries.firstOrNull { it.extension == file.extension }?.mime ?: "*/*"
 
     /** Photos spread evenly over the capture [modelFile] was built from (…/captures/<id>/model/model.obj). */
     private fun photos(modelFile: File?): List<File> {

@@ -14,7 +14,8 @@ Openize Drako decoder.
 |---|---|---|
 | `app.strata3d.model` | File parsing and decoding: STL, OBJ, PLY, 3MF, glTF/GLB, `.zip` packages, Draco, meshopt. Produces a `Mesh`. | **No.** Pure JVM, so it is fully unit-testable. |
 | `app.strata3d.render` | `ModelSurfaceView` (GLSurfaceView + gestures), `ModelRenderer` (GL thread), `OrbitCamera`, `Raycaster` and `MeasurePicker` (measurement picking), GLSL `Shaders`. | Yes |
-| `app.strata3d.parts` | Part dimensions: `HoleDetector` (with `FaceGraph`, `CylinderFit`), `PartDimension` and `PartScale`, `FeaturePicker` and `PartMarkers`, `StlWriter`, `PartReport`; `PartStore` keeps them on the phone. | **No**, except `PartStore` |
+| `app.strata3d.parts` | Part dimensions: `HoleDetector` (with `FaceGraph`, `CylinderFit`), `PartDimension` and `PartScale`, `FeaturePicker` and `PartMarkers`, `PartReport`; `PartStore` keeps them on the phone. | **No**, except `PartStore` |
+| `app.strata3d.parts.cad` | Export for CAD programs: `CadFormat`, `SolidMesh`, `StepWriter`, `MeshWriters`, `MeshReducer`, `Deviation`. | **No.** Pure JVM. |
 | `app.strata3d.ui` | `ViewerScreen` (Compose UI), `ViewerViewModel` (state + loading), `theme/` (colours, persisted theme choice). | Yes |
 | `app.strata3d.util` | `FileLocationHelper`: turns content URIs into readable paths. | Yes |
 | `app.strata3d.capture.format` | Capture dataset (v2, reads v1): model, JSON, crash-safe `CaptureStore`, pose maths, COLMAP/nerfstudio export and `.zip`. | **No** |
@@ -157,9 +158,29 @@ The part tool gives a scan the sizes that were measured on the real part. `ui/Pa
   model fade once the view has come to rest, because each needs a ray cast.
 - **Storage** (`parts/PartStore`): one JSON file per geometry fingerprint, so the sizes are found again wherever the
   file is opened from. Changed geometry (a rebuilt or resized scan) starts afresh.
-- **Export** (`capture/export/PartExport`): the STL in millimetres, a text with every dimension and its position, the
-  numbered picture, and up to eight photos of the capture (made smaller, without their metadata). Sharing sends single
-  files, because Claude 3D Builds doesn't list .zip among the files it opens; saving puts them into one .zip.
+- **Export package** (`capture/export/PartExport`): the STL in millimetres, a text with every dimension and its
+  position, the numbered picture, and up to eight photos of the capture (made smaller, without their metadata). Sharing
+  sends single files, because Claude 3D Builds doesn't list .zip among the files it opens; saving puts them into one
+  .zip, and so does sharing with "Compress" switched on.
+
+## CAD export
+
+`parts/cad` writes the open model for other programs, always in millimetres. It is pure and unit-tested.
+
+- **`SolidMesh`** is the start of every format: it multiplies with the scale, joins corners at the same place, drops
+  faces that collapse, turns single faces that are wound against their neighbours, and turns the whole model outward.
+  The mesh in the viewer never changes.
+- **Formats** (`CadFormat`, `MeshWriters`, `StepWriter`): STEP AP214, 3MF, binary STL, OBJ, binary PLY and DXF R12. A
+  STEP file has one flat face per triangle with shared edges. When every piece of the model is closed it is written as
+  a solid, otherwise as surfaces, so a CAD program never gets a solid that isn't one. It doesn't contain real
+  cylinders: a hole stays a ring of flat faces.
+- **Fewer triangles** (`MeshReducer`): quadric edge collapse. An edge collapses only when the surface keeps its
+  topology and no face flips; open edges are held in place. `Deviation` then measures how far the smaller model lies
+  from the full one, and the sheet shows the typical (95%) and the largest distance.
+- **Limits:** STEP and DXF are text and large, and CAD programs get slow with many faces, so each format has a
+  suggested and a highest triangle count.
+- **Sending** (`PartExport.mailIntent`, `shareIntent`): the app has no internet permission. It hands the file to an
+  e-mail app or the share sheet, and that app sends it.
 
 ## Cross-section clipping
 

@@ -107,6 +107,7 @@ import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material.icons.outlined.Straighten
@@ -314,6 +315,9 @@ fun ViewerScreen(
                         actions = {
                             if (model != null) {
                                 val issues = (state.diagnostics as? DiagnosticsState.Done)?.report?.hasIssues == true
+                                IconButton(onClick = { showPartExport = true }) {
+                                    Icon(Icons.Outlined.IosShare, contentDescription = stringResource(R.string.part_export))
+                                }
                                 IconButton(onClick = { showInfo = true }) {
                                     Box {
                                         Icon(
