@@ -231,7 +231,7 @@ fun CaptureScreen(store: CaptureStore, addTo: String? = null, side: File? = null
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
             title = { Text(stringResource(if (addTo == null) R.string.capture_leave_title else R.string.capture_leave_added_title)) },
-            text = { Text(stringResource(R.string.capture_leave_body, state.photoCount)) },
+            text = { Text(pluralStringResource(R.plurals.capture_leave_body, state.photoCount, state.photoCount)) },
             confirmButton = { Button(onClick = { confirmLeave = false; engine.finish() }) { Text(stringResource(R.string.capture_keep)) } },
             dismissButton = { TextButton(onClick = { confirmLeave = false; engine.discard() }) { Text(stringResource(R.string.capture_discard)) } },
         )

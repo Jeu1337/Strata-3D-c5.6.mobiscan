@@ -22,7 +22,9 @@
     <string name="photosize_tap_second">Tap the second end.</string>
     <string name="photosize_tap_round">Tap inside a hole or a round part.</string>
     <string name="photosize_not_exact">No clear edge at one end, so this size is less certain. Drag the ends to correct it.</string>
+    <string name="photosize_not_exact_round">No clear edge here, so this size is less certain. Drag the small ring to correct it.</string>
     <string name="photosize_drag">Drag the ends to correct it. Zoom in for small parts.</string>
+    <string name="photosize_drag_round">Drag the small ring to correct it. Zoom in for small parts.</string>
     <string name="photosize_distance">Distance</string>
     <string name="photosize_round">Hole or round part</string>
     <string name="photosize_card">Card</string>

@@ -147,6 +147,15 @@ class PhotoMeasureViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(height = mm) }
         val s = _state.value
         val current = s.current ?: return
+        if (current.kind == SizeKind.ROUND && !current.exact) {
+            // There is no edge to look for again: the centre and the rim stay where they are in the photo.
+            val card = s.card ?: return
+            val centre = card.pose.toPlane(current.a, mm); val rim = rim(current)?.let { card.pose.toPlane(it, mm) }
+            if (centre != null && rim != null) {
+                _state.update { it.change(current.number) { size -> size.copy(height = mm).dragged(card, RoundEdge(centre, rim.distanceTo(centre), 0.0)) } }
+            }
+            return
+        }
         measure(current.copy(height = mm), snap = 0.0)
     }
 
@@ -179,10 +188,14 @@ class PhotoMeasureViewModel(app: Application) : AndroidViewModel(app) {
             is Grip.Rim -> s.change(grip.number) { size ->
                 val round = size.round; val p = card?.pose?.toPlane(to, size.height)
                 if (round == null || p == null) size
-                else RoundEdge(round.centre, p.distanceTo(round.centre), 0.0).let { size.copy(round = it, length = card.diameter(it.centre, it.radius, size.height, FoundCard.TAPPED)) }
+                else size.dragged(card, RoundEdge(round.centre, p.distanceTo(round.centre), 0.0))
             }
         }
     }
+
+    /** The same round edge with a rim that was set by hand. */
+    private fun PhotoSize.dragged(card: FoundCard, round: RoundEdge) =
+        copy(round = round, length = card.diameter(round.centre, round.radius, height, FoundCard.TAPPED), exactA = false)
 
     private fun PhotoMeasureState.change(number: Int, how: (PhotoSize) -> PhotoSize) =
         copy(sizes = sizes.map { if (it.number == number) how(it) else it }, selected = number, problem = null)
@@ -222,6 +235,8 @@ class PhotoMeasureViewModel(app: Application) : AndroidViewModel(app) {
                 when {
                     // The photo or the card is another one by now.
                     now.card !== card -> now
+                    // A rim that was dragged to where the photo has no edge stays there.
+                    result == null && near != null -> now.change(size.number) { it.copy(exactA = false) }
                     result == null -> now.copy(
                         start = null, problem = if (size.kind == SizeKind.ROUND) PhotoMeasureState.Problem.NO_ROUND else PhotoMeasureState.Problem.BESIDE_PLANE,
                     )
@@ -239,7 +254,7 @@ class PhotoMeasureViewModel(app: Application) : AndroidViewModel(app) {
         if (size.kind == SizeKind.ROUND) {
             val round = PlaceFinder.round(photo.gray, card, size.a, size.height, near) ?: return null
             val centre = card.pose.toPhoto(round.centre, size.height) ?: return null
-            return size.copy(a = centre, b = centre, round = round, length = card.diameter(round.centre, round.radius, size.height))
+            return size.copy(a = centre, b = centre, round = round, length = card.diameter(round.centre, round.radius, size.height), exactA = true)
         }
         // Centres of measured holes are exact already and have no edge.
         fun isCentre(p: Pixel) = _state.value.sizes.any { it.kind == SizeKind.ROUND && it.a == p }
