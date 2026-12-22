@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.max
 
 class FinderTest {
 
@@ -31,9 +32,54 @@ class FinderTest {
     }
 
     @Test fun aBoxWithTheShapeOfACardIsNone() {
-        val scene = PhotoScene(sharpCorners = true)
-        assertEquals(0, CardFit.fit(scene.image, scene.outline(5.0), scene.guess)!!.roundCorners)
-        assertNull(CardFinder.find(scene.image, scene.guess))
+        for ((distance, turn) in listOf(330.0 to 20.0, 250.0 to 0.0, 450.0 to 65.0, 600.0 to -35.0, 750.0 to 10.0)) {
+            val scene = PhotoScene(sharpCorners = true, distance = distance, turn = turn)
+            assertEquals("from $distance mm", 0, CardFit.fit(scene.image, scene.outline(3.0), scene.guess)!!.roundCorners)
+            assertNull("from $distance mm", CardFinder.find(scene.image, scene.guess))
+        }
+    }
+
+    /** Any photo may miss the card, but none may take something else for it. */
+    @Test fun findsTheCardOrNothing() {
+        for (sharp in listOf(false, true)) {
+            val found = java.util.concurrent.atomic.AtomicInteger()
+            java.util.stream.IntStream.range(0, 20).parallel().forEach { i ->
+                val r = java.util.Random(977L * i)
+                val scene = PhotoScene(
+                    tilt = 25 * r.nextDouble(), turn = 180 * r.nextDouble() - 90, distance = 240 + 150 * r.nextDouble(), sharpCorners = sharp,
+                    shift = Pixel(-60 + 30 * r.nextDouble(), -10 + 20 * r.nextDouble()), table = if (i % 3 == 0) 185.0 else 95.0, noise = 2 + 4 * r.nextDouble(),
+                )
+                val card = CardFinder.find(scene.image, scene.guess) ?: return@forEach
+                for (c in scene.outline(0.0001)) assertTrue("photo $i, sharp corners $sharp", !sharp && card.corners.minOf { (it - c).length } < 2)
+                found.incrementAndGet()
+            }
+            println("found in ${found.get()} of 20 photos, sharp corners $sharp")
+            if (!sharp) assertTrue("only ${found.get()} of 20", found.get() >= 18)
+        }
+    }
+
+    /** A house of large squares, as the emulated camera shows it. Two of its windows have nearly the shape of a card. */
+    @Test fun aHouseWithWindowsHasNoCard() {
+        val rows = listOf(
+            "99999999999999999999", "99999999999999999999", "99999999999999999999", "99999999999999999999", "99999999999999999999",
+            "99999999999999999999", "99999999999999999999", "99999999999999999999", "99999999999999999999", "99999997777777777777",
+            "99999987777777773337", "99999777777777773337", "99998733333333333333", "99998733333333333333", "99877733333333333333",
+            "79877733333333333333", "79877775555555555555", "49844445555555555555", "49944445555555555555", "99944445000522250005",
+            "99999445110522251105", "99999985555522255555", "99999985555522255555", "99999985555522255555", "99999994444444444444",
+            "99999994444444444444", "99999994444444444444",
+        )
+        val shades = intArrayOf(38, 14, 101, 118, 131, 151, 0, 217, 235, 246)
+        val wrong = ArrayList<String>()
+        for (block in listOf(24, 32, 48, 60, 96)) {
+            val random = java.util.Random(5)
+            val w = 20 * block; val h = rows.size * block - block / 2
+            val image = GrayImage(w, h, ByteArray(w * h) { (shades[rows[it / w / block][it % w / block] - '0'] + 1.5 * random.nextGaussian()).toInt().coerceIn(0, 255).toByte() })
+            for (focal in listOf(0.7, 0.8, 0.95, 1.1)) {
+                val card = CardFinder.find(image, LensGuess(PhotoLens(max(w, h) * focal, w / 2 - 0.5, h / 2 - 0.5), 0.03))
+                if (card != null) wrong += "squares of $block pixels, focal length $focal: %.0f pixels long, %d round corners, rms %.2f".format((card.corners[0] - card.corners[1]).length, card.roundCorners, card.rms)
+            }
+        }
+        assertEquals("", wrong.joinToString("\n"))
     }
 
     @Test fun measuresHolesFromATapInside() {

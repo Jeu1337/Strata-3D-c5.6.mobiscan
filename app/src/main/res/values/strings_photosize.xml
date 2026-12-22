@@ -12,11 +12,13 @@
     <string name="photosize_camera_failed">The camera could not start. You can still choose a photo.</string>
     <string name="photosize_photo_failed">The photo could not be read. Try another one.</string>
     <string name="photosize_searching">Looking for the card…</string>
-    <string name="photosize_no_card">No card found. Drag the four corners onto the card, as if they weren\'t round.</string>
+    <string name="photosize_no_card">No card found. Take the photo from closer, or drag the four corners onto the card, as if they weren\'t round.</string>
     <string name="photosize_no_card_here">There is no card along this outline. Move the corners closer to it.</string>
     <string name="photosize_adjust_hint">Drag the corners if the outline isn\'t exactly on the card.</string>
     <string name="photosize_no_round">No round edge found around this place. Tap close to its middle, and check the height.</string>
     <string name="photosize_beside">These places can\'t be measured from this angle.</string>
+    <string name="photosize_check_card">Is the blue outline exactly on the card? If not, tap Card. Then tap the first end of a distance.</string>
+    <string name="photosize_check_card_round">Is the blue outline exactly on the card? If not, tap Card. Then tap inside a hole or a round part.</string>
     <string name="photosize_tap_first">Tap the first end of a distance. In a measured hole, its centre is taken.</string>
     <string name="photosize_tap_second">Tap the second end.</string>
     <string name="photosize_tap_round">Tap inside a hole or a round part.</string>

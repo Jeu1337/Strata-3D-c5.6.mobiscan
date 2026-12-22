@@ -1,13 +1,16 @@
 package app.strata3d.measure
 
 import app.strata3d.parts.Vec3
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -155,15 +158,23 @@ object CardFit {
         return FoundCard(pose, rms, support, roundCorners(image, pose), LinearSolver.inverse(normal.first) ?: return null)
     }
 
-    /** Looks along the diagonals, where a round corner ends 1.3 mm before a sharp one would. */
+    /**
+     * Follows the rounding of every corner. On the diagonal it ends 1.3 mm before a sharp corner would, and all along it the
+     * strongest edge has to lie on it, with the card always on the darker or always on the brighter side.
+     */
     private fun roundCorners(image: GrayImage, pose: CardPose): Int = FoundCard.CORNERS.count { c ->
         val sharp = pose.toPhoto(c) ?: return@count false
-        val cut = ROUND * (sqrt(2.0) - 1) / sqrt(2.0)
-        val round = pose.toPhoto(PlanePoint(c.x - cut * sign(c.x), c.y - cut * sign(c.y))) ?: return@count false
-        val gap = (sharp - round).length
-        if (gap < 1 || !image.contains(sharp)) return@count false
-        val edge = EdgeScan.along(image, round, (sharp - round) * (1 / gap), max(gap * 1.8, 3.0), halfWidth = 1).maxByOrNull { abs(it.step) }
-        edge != null && abs(edge.offset) < gap / 2
+        val middle = PlanePoint(c.x - ROUND * sign(c.x), c.y - ROUND * sign(c.y))
+        fun rim(angle: Double, radius: Double) = pose.toPhoto(PlanePoint(middle.x + radius * cos(angle) * sign(c.x), middle.y + radius * sin(angle) * sign(c.y)))
+        val gap = (sharp - (rim(PI / 4, ROUND) ?: return@count false)).length
+        if (gap < CLEAR_GAP || !image.contains(sharp)) return@count false
+        val steps = CORNER_ANGLES.map { degrees ->
+            val on = rim(Math.toRadians(degrees), ROUND) ?: return@count false
+            val out = (rim(Math.toRadians(degrees), ROUND * 1.2) ?: return@count false) - on
+            val edge = EdgeScan.along(image, on, out * (1 / out.length), max(gap * 1.8, 3.0), halfWidth = 1).maxByOrNull { abs(it.step) }
+            if (edge != null && abs(edge.offset) < gap / 2) edge.step else 0.0
+        }
+        steps[CORNER_ANGLES.size / 2] != 0.0 && max(steps.count { it > 0 }, steps.count { it < 0 }) >= CORNER_ANGLES.size - 1
     }
 
     private class Side(val from: Pixel, val to: Pixel)
@@ -326,6 +337,10 @@ object CardFit {
     private const val SHAPE = 0.03
     /** The usual radius of a card's corners. */
     private const val ROUND = 3.18
+    /** Where on a corner its rounding is looked for, in degrees; the diagonal is in the middle. */
+    private val CORNER_ANGLES = listOf(15.0, 30.0, 45.0, 60.0, 75.0)
+    /** Pixels a round corner has to end before a sharp one. With fewer, both look the same in the photo. */
+    private const val CLEAR_GAP = 1.8
     private const val STRONG = 40.0
     private const val OUTLIER = 4.7
     private const val SUPPORT = 0.45

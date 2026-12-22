@@ -171,7 +171,9 @@ AR library for this, and the photo is deleted when the screen closes.
 
 - **Finding the card** (`measure/CardFinder`): long straight edges of a small copy of the photo (Hough transform) are
   combined to rectangles. One with a card's proportions, seen from the camera's angle, with edges all around and round
-  corners is a card. If none is found, the user drags an outline onto it.
+  corners is a card. The corners decide: windows, boxes and plates often have the right proportions, and a wrong card would
+  give wrong sizes without a warning. The app also asks to look at the outline before the first size. If no card is found
+  (it should be at least a sixth of the photo wide), the user drags an outline onto it.
 - **Its exact place** (`measure/CardFit`): the round corners can't be used, so each side is fitted to the edges in the photo
   along its straight part, to a fraction of a pixel. A line printed on the card can be stronger than its border, so
   several lines per side are tried and the ones that form a card win. The camera's place then comes from all sides at once
