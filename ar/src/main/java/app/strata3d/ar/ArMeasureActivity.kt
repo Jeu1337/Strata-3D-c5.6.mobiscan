@@ -1,6 +1,7 @@
 package app.strata3d.ar
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
@@ -135,7 +136,8 @@ class ArMeasureActivity : ComponentActivity() {
                 is UnavailableDeviceNotCompatibleException -> getString(R.string.ar_unsupported)
                 is UnavailableUserDeclinedInstallationException, is UnavailableArcoreNotInstalledException, is UnavailableApkTooOldException ->
                     getString(R.string.ar_not_installed)
-                else -> getString(R.string.ar_failed, e.javaClass.simpleName)
+                // ARCore wanted to open its page in the store, and this phone has no store.
+                else -> if (e.cause is ActivityNotFoundException) getString(R.string.ar_not_installed) else getString(R.string.ar_failed, e.javaClass.simpleName)
             }
         }
     }
