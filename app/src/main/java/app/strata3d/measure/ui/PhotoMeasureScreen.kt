@@ -124,7 +124,7 @@ internal fun PhotoMeasureScreen(viewModel: PhotoMeasureViewModel, state: PhotoMe
                         AssistChip({ heightOpen = true }, { Text(stringResource(R.string.photosize_height, SizeText.height(state.current?.height ?: state.height))) })
                         FilterChip(state.adjusting, viewModel::toggleAdjusting, { Text(stringResource(R.string.photosize_card)) })
                     }
-                    if (state.sizes.isNotEmpty()) Sizes(viewModel, state)
+                    Sizes(viewModel, state)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CopyButton(state)
                         if (onUse != null) {
@@ -155,8 +155,8 @@ private fun instruction(s: PhotoMeasureState): String = stringResource(
         s.problem == Problem.PHOTO -> R.string.photosize_photo_failed
         s.adjusting -> R.string.photosize_adjust_hint
         s.start != null -> R.string.photosize_tap_second
-        s.current?.exact == false -> R.string.photosize_not_exact
-        s.current != null -> R.string.photosize_drag
+        s.current?.exact == false -> if (s.current?.kind == SizeKind.ROUND) R.string.photosize_not_exact_round else R.string.photosize_not_exact
+        s.current != null -> if (s.current?.kind == SizeKind.ROUND) R.string.photosize_drag_round else R.string.photosize_drag
         s.kind == SizeKind.ROUND -> R.string.photosize_tap_round
         else -> R.string.photosize_tap_first
     },
@@ -170,7 +170,8 @@ private fun sizeText(s: PhotoSize): String {
 
 @Composable
 private fun Sizes(viewModel: PhotoMeasureViewModel, state: PhotoMeasureState) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Always as high as with sizes in it, so that the photo doesn't move under the finger when the first one appears.
+    Row(Modifier.heightIn(min = 48.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (s in state.sizes.asReversed()) {
             InputChip(
                 selected = s.number == state.selected,
@@ -298,7 +299,10 @@ private fun PhotoWithSizes(viewModel: PhotoMeasureViewModel, state: PhotoMeasure
         ) {
             drawPhoto(image, placing)
             drawCard(state, placing)
-            for (s in state.sizes) drawSize(viewModel, state, s, placing, texts.getValue(s.number), label)
+            // Only the selected size is written out; the others would cover the part. Their numbers lead to the list.
+            for (s in state.sizes.sortedBy { it.number == state.selected }) {
+                drawSize(viewModel, state, s, placing, if (s.number == state.selected) texts.getValue(s.number) else s.number.toString(), label)
+            }
             state.start?.let { drawEnd(placing.toScreen(it), Selected, true) }
             val grip = held
             if (grip != null) position(viewModel, state, grip)?.let { drawLoupe(image, it, placing) }
