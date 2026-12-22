@@ -10,9 +10,23 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import app.strata3d.model.Mesh
+import app.strata3d.parts.FeaturePicker
+import app.strata3d.parts.PartDimension
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
+
+/** What a tap does while the part tool is open. */
+enum class PartTap {
+    /** Opens the tapped place. */
+    SELECT,
+
+    /** Picks a point on the surface. */
+    POINT,
+
+    /** Picks the centre of a tapped hole or shaft, otherwise a point on the surface. */
+    POINT_OR_CENTRE,
+}
 
 /**
  * GLSurfaceView hosting [ModelRenderer] with touch controls:
@@ -86,6 +100,23 @@ class ModelSurfaceView(context: Context) : GLSurfaceView(context) {
     }
 
     var isMeasureMode: Boolean = false
+    /** The places that can be tapped while the part tool is open, or null when it is closed. */
+    var partDimensions: List<PartDimension>? = null
+    var partTap: PartTap = PartTap.SELECT
+    /** A place on the part was tapped: its number. */
+    var onPartTapped: ((Int) -> Unit)? = null
+    /** A point for a new dimension was tapped: its position, and the round feature it is the centre of, if any. */
+    var onPartPoint: ((FloatArray, Int?) -> Unit)? = null
+    /** Told on the main thread after each drawn frame, while [reportFrames] is on, so overlays can follow the model. */
+    var onFrame: ((PickFrame) -> Unit)? = null
+    var reportFrames: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            renderer.onFrameDrawn = if (value) { frame -> mainHandler.post { onFrame?.invoke(frame) } } else null
+            requestRender()
+        }
+
     /** The section as last set, so measurement picking sees exactly what is drawn. */
     @Volatile private var pickSection: SectionPlane? = null
     @Volatile private var pickFill = false
@@ -179,6 +210,9 @@ class ModelSurfaceView(context: Context) : GLSurfaceView(context) {
         }
     }
 
+    /** The camera of a snapshot of the current view, for drawing on top of it. */
+    fun snapshotFrame(width: Int, height: Int): PickFrame = camera.snapshotFrame(width, height)
+
     /** Screen areas (pixels) covered by floating controls; framing avoids them. */
     fun setObstructedInsets(left: Float, top: Float, right: Float, bottom: Float) {
         camera.setObstructedInsets(left, top, right, bottom)
@@ -246,10 +280,13 @@ class ModelSurfaceView(context: Context) : GLSurfaceView(context) {
                 val moveDx = event.x - downX
                 val moveDy = event.y - downY
                 val isTap = !isDragging && (moveDx * moveDx + moveDy * moveDy <= touchSlop * touchSlop) && duration < 300
-                if (isTap && isMeasureMode) {
+                val part = partDimensions
+                val mesh = currentMesh
+                if (isTap && part != null && mesh != null) {
+                    pickPart(mesh, part, event.x, event.y)
+                } else if (isTap && isMeasureMode) {
                     val tapX = event.x
                     val tapY = event.y
-                    val mesh = currentMesh
                     if (mesh != null) {
                         val ray = camera.unprojectRay(tapX, tapY)
                         val frame = camera.pickFrame()
@@ -277,6 +314,30 @@ class ModelSurfaceView(context: Context) : GLSurfaceView(context) {
             }
         }
         return true
+    }
+
+    /** Handles a tap while the part tool is open, off the main thread. */
+    private fun pickPart(mesh: Mesh, part: List<PartDimension>, tapX: Float, tapY: Float) {
+        val ray = camera.unprojectRay(tapX, tapY)
+        val frame = camera.pickFrame()
+        val section = pickSection
+        val capped = section != null && pickFill && renderer.hasStencil && renderer.renderMode != RenderMode.WIREFRAME
+        val radiusPx = SNAP_RADIUS_DP * resources.displayMetrics.density
+        val mode = partTap
+        pickExecutor.execute {
+            val hit = if (mode == PartTap.POINT) null else {
+                val surface = Raycaster.intersect(mesh, ray, section, capped)?.distance?.toDouble()
+                FeaturePicker.pick(part, frame, ray, tapX, tapY, radiusPx, surface)
+            }
+            val centre = hit?.centre?.takeIf { hit.inside }
+            when {
+                mode == PartTap.SELECT -> if (hit != null) mainHandler.post { onPartTapped?.invoke(hit.number) }
+                centre != null -> mainHandler.post { onPartPoint?.invoke(centre.toFloatArray(), hit.number) }
+                else -> MeasurePicker.pick(mesh, frame, ray, tapX, tapY, radiusPx, snapToVertices, section, capped)?.let { pick ->
+                    mainHandler.post { onPartPoint?.invoke(pick.point, null) }
+                }
+            }
+        }
     }
 
     private companion object {

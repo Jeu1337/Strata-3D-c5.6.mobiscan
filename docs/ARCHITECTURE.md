@@ -14,6 +14,7 @@ Openize Drako decoder.
 |---|---|---|
 | `app.strata3d.model` | File parsing and decoding: STL, OBJ, PLY, 3MF, glTF/GLB, `.zip` packages, Draco, meshopt. Produces a `Mesh`. | **No.** Pure JVM, so it is fully unit-testable. |
 | `app.strata3d.render` | `ModelSurfaceView` (GLSurfaceView + gestures), `ModelRenderer` (GL thread), `OrbitCamera`, `Raycaster` and `MeasurePicker` (measurement picking), GLSL `Shaders`. | Yes |
+| `app.strata3d.parts` | Part dimensions: `HoleDetector` (with `FaceGraph`, `CylinderFit`), `PartDimension` and `PartScale`, `FeaturePicker` and `PartMarkers`, `StlWriter`, `PartReport`; `PartStore` keeps them on the phone. | **No**, except `PartStore` |
 | `app.strata3d.ui` | `ViewerScreen` (Compose UI), `ViewerViewModel` (state + loading), `theme/` (colours, persisted theme choice). | Yes |
 | `app.strata3d.util` | `FileLocationHelper`: turns content URIs into readable paths. | Yes |
 | `app.strata3d.capture.format` | Capture dataset (v2, reads v1): model, JSON, crash-safe `CaptureStore`, pose maths, COLMAP/nerfstudio export and `.zip`. | **No** |
@@ -134,6 +135,31 @@ which is plain Kotlin, so camera behaviour is unit-tested (`OrbitCameraTest`).
   | JVM | 1M triangles | ~35 ms |
   | Emulator (software GPU, x86 host) | 200k triangles | ~25 ms (126 ms on the first tap, while the JIT warms up) |
   | Emulator (software GPU, x86 host) | 102k triangles | ~10 ms |
+
+## Part dimensions
+
+The part tool gives a scan the sizes that were measured on the real part. `ui/PartTool` holds its state, separate from
+`ViewerUiState`; everything below is pure and unit-tested, on exact models and on noisy, scan-like ones.
+
+- **Finding holes** (`parts/HoleDetector`): the search runs on simplified copies of the mesh (about 12,000 faces, then
+  60,000 for small holes), so its time hardly grows with the model. Patches that curve around one axis propose
+  cylinders, which grow, are refitted, and are then fitted to the full mesh for the exact size. A surface counts when
+  it goes at least 65% of the way round, faces the axis there, and doesn't taper. A ray along the axis tells a blind
+  hole from a through hole. On a synthetic 60 × 40 × 8 plate with 0.08 mm of surface noise, diameters of 5 to 10 mm come
+  out within 0.02 mm. A real photo scan has other errors too, so this is not the accuracy of a scan.
+- **Scale** (`parts/PartScale`): least squares over the entered sizes, on the error in millimetres. From three sizes
+  on, one that is more than 10% off the median is left out. Sizes that don't fit are pointed out. The result is a
+  `ModelScale` with the source `CALIBRATED`, which wins over every unit; the geometry itself is never rescaled.
+- **Tapping** (`parts/FeaturePicker`): a through hole has no surface to hit, so each open end is a disc of its own.
+  The smallest circle around the tap wins, then the nearest. Discs behind the model don't count.
+- **Markers** (`parts/PartMarkers`, `ui/PartMarkerPainter`): drawn over the 3D view from the camera of the last frame,
+  which the renderer reports only while the tool is open. The exported picture uses the same code. Places behind the
+  model fade once the view has come to rest, because each needs a ray cast.
+- **Storage** (`parts/PartStore`): one JSON file per geometry fingerprint, so the sizes are found again wherever the
+  file is opened from. Changed geometry (a rebuilt or resized scan) starts afresh.
+- **Export** (`capture/export/PartExport`): the STL in millimetres, a text with every dimension and its position, the
+  numbered picture, and up to eight photos of the capture (made smaller, without their metadata). Sharing sends single
+  files, because Claude 3D Builds doesn't list .zip among the files it opens; saving puts them into one .zip.
 
 ## Cross-section clipping
 

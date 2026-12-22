@@ -11,6 +11,9 @@ enum class UnitSource {
     /** Chosen by the user in the measurement card (remembered per file). */
     USER,
 
+    /** Computed from sizes the user measured on the real part and entered at places on the model. */
+    CALIBRATED,
+
     /** Nothing is known (STL, OBJ, PLY): millimetres are assumed, and every display says so. */
     ASSUMED,
 }
@@ -23,9 +26,12 @@ enum class UnitSource {
  * Model transforms (3MF build items and components, glTF node hierarchies) are already applied to the
  * coordinates by the parsers, so lengths measured between coordinates are lengths in the assembled model.
  */
-data class ModelScale(val unit: LengthUnit, val source: UnitSource) {
-
-    val mmPerUnit: Double get() = unit.mmPerUnit
+data class ModelScale(
+    val unit: LengthUnit,
+    val source: UnitSource,
+    /** The exact factor when the scale is [UnitSource.CALIBRATED]; otherwise the unit's own. */
+    val mmPerUnit: Double = unit.mmPerUnit,
+) {
 
     /** True when the unit comes from the file or the user, false when millimetres are only assumed. */
     val isKnown: Boolean get() = source != UnitSource.ASSUMED
@@ -36,10 +42,11 @@ data class ModelScale(val unit: LengthUnit, val source: UnitSource) {
 
     companion object {
         /**
-         * The user's choice wins (it corrects files that declare the wrong unit), then the file's declared unit,
-         * then assumed millimetres.
+         * A scale computed from measured sizes ([calibratedMmPerUnit]) wins, then the user's choice (it corrects
+         * files that declare the wrong unit), then the file's declared unit, then assumed millimetres.
          */
-        fun resolve(declared: LengthUnit?, userChoice: LengthUnit?): ModelScale = when {
+        fun resolve(declared: LengthUnit?, userChoice: LengthUnit?, calibratedMmPerUnit: Double? = null): ModelScale = when {
+            calibratedMmPerUnit != null -> ModelScale(LengthUnit.MILLIMETER, UnitSource.CALIBRATED, calibratedMmPerUnit)
             userChoice != null -> ModelScale(userChoice, UnitSource.USER)
             declared != null -> ModelScale(declared, UnitSource.FILE)
             else -> ModelScale(LengthUnit.MILLIMETER, UnitSource.ASSUMED)

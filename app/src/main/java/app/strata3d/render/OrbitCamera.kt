@@ -457,6 +457,19 @@ class OrbitCamera internal constructor(private val clock: () -> Long) {
         return PickFrame(vp, viewportWidth, viewportHeight, projection == Projection.ORTHOGRAPHIC, eye, forward)
     }
 
+    /** The camera of a [width] × [height] snapshot (see [computeSnapshotMatrices]), for drawing on top of it. */
+    @Synchronized
+    fun snapshotFrame(width: Int, height: Int): PickFrame {
+        val view = FloatArray(16)
+        val proj = FloatArray(16)
+        val eye = FloatArray(3)
+        computeSnapshotMatrices(view, proj, eye)
+        val vp = FloatArray(16)
+        Mat4.multiply(vp, proj, view)
+        val forward = normalize(floatArrayOf(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]))
+        return PickFrame(vp, width, height, projection == Projection.ORTHOGRAPHIC, eye, forward)
+    }
+
     /**
      * Projects a 3D world coordinate [x, y, z] to screen space pixels [screenX, screenY].
      * Returns null if the point is behind the camera.

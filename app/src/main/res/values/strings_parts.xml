@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The part tool: holes and other places on the model that take measured sizes. -->
+    <string name="part_tool">Part dimensions</string>
+    <string name="part_title">Part dimensions</string>
+    <string name="part_close">Close part dimensions</string>
+    <string name="part_searching">Looking for holes…</string>
+    <string name="part_search_failed">The search for holes failed. You can still add places by hand.</string>
+    <string name="part_search_again">Find holes again</string>
+    <string name="part_no_holes">No holes found. Add places by hand.</string>
+    <plurals name="part_holes_found">
+        <item quantity="one">%d hole found. Tap it to enter its size.</item>
+        <item quantity="other">%d holes found. Tap one to enter its size.</item>
+    </plurals>
+    <string name="part_scale_missing">No scale yet. Measure one place on the real part and enter it here.</string>
+    <string name="part_scale_unchecked">Scaled to one size. Enter a second one to check it. Long distances are the most accurate.</string>
+    <string name="part_scale_checked">Scaled to %1$d sizes. They differ by up to %2$s.</string>
+    <string name="part_scale_own">The model already has a scale.</string>
+    <plurals name="part_scale_doubtful">
+        <item quantity="one">Check no. %1$s: it doesn\'t fit the scale.</item>
+        <item quantity="other">Check nos. %1$s: they don\'t fit together.</item>
+    </plurals>
+    <string name="part_add_distance">Add distance</string>
+    <string name="part_add_circle">Add round edge</string>
+    <string name="part_pick_distance_1">Tap the first point. Tapping into a hole takes its centre.</string>
+    <string name="part_pick_distance_2">Tap the second point.</string>
+    <string name="part_pick_circle">Tap the edge of the hole in three places (%1$d of %2$d).</string>
+    <string name="part_pick_circle_bad">Those points are in one line. Tap three places around the edge.</string>
+    <string name="part_kind_through_hole">Through hole</string>
+    <string name="part_kind_blind_hole">Blind hole</string>
+    <string name="part_kind_shaft">Round outside</string>
+    <string name="part_kind_circle">Round edge</string>
+    <string name="part_kind_distance">Distance</string>
+    <string name="part_kind_distance_between">Distance, centre of %1$d to centre of %2$d</string>
+    <string name="part_model_size">In the model: %1$s</string>
+    <string name="part_model_size_unknown">Enter what you measured on the real part.</string>
+    <string name="part_diameter">Diameter</string>
+    <string name="part_distance">Distance</string>
+    <string name="part_depth">Depth (optional)</string>
+    <string name="part_length">Length (optional)</string>
+    <string name="part_note">Note (optional)</string>
+    <string name="part_note_hint">M8 thread, for example</string>
+    <string name="part_not_a_size">Enter a size in millimetres</string>
+    <string name="part_for_scale">Use for the scale</string>
+    <string name="part_for_scale_hint">Turn off if the new part should have a different size here than the scanned one.</string>
+    <string name="part_save">Save</string>
+    <string name="part_remove">Remove</string>
+    <string name="part_enter">Enter</string>
+    <string name="part_doubtful">Doesn\'t fit the other sizes</string>
+    <string name="part_list">Dimensions</string>
+    <string name="part_list_empty">Nothing here yet. Add a distance or a round edge on the model.</string>
+
+    <!-- Export of a part. -->
+    <string name="part_export">Export part</string>
+    <string name="part_export_package">For Claude 3D Builds</string>
+    <string name="part_export_package_body">The STL, a list of all dimensions with instructions for Claude, a picture with the numbers, and photos of the part if there are any.</string>
+    <string name="part_export_stl">STL only</string>
+    <string name="part_export_stl_body">The scanned shape in millimetres, for slicers and CAD programs.</string>
+    <string name="part_export_scaled">Saved at real size, in millimetres.</string>
+    <string name="part_export_no_scale">This model has no scale yet, so its size will be wrong. Enter at least one measured size first.</string>
+    <string name="part_export_package_hint">Share sends the files one by one, ready to add to a chat. Save puts them into one .zip, which has to be unpacked first.</string>
+    <string name="part_export_working">Preparing the files…</string>
+    <string name="part_export_no_target">No app can receive these files.</string>
+    <string name="unit_source_calibrated">from your sizes</string>
+</resources>

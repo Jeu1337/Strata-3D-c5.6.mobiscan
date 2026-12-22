@@ -16,6 +16,7 @@ import app.strata3d.model.Mesh
 import app.strata3d.model.ModelScale
 import app.strata3d.model.ModelParser
 import app.strata3d.model.ModelResources
+import app.strata3d.parts.PartStore
 import app.strata3d.render.Projection
 import app.strata3d.render.SectionAxis
 import app.strata3d.render.RenderMode
@@ -57,9 +58,11 @@ data class LoadedModel(
     val unitChoice: LengthUnit? = null,
     /** The Recent Files entry for this model (where the unit choice is remembered), once recorded. */
     val recentId: String? = null,
+    /** Computed from sizes entered with the part tool; wins over every unit. */
+    val calibratedMmPerUnit: Double? = null,
 ) {
     /** How coordinates convert to millimetres for every displayed length, area and volume. */
-    val scale: ModelScale get() = ModelScale.resolve(mesh.unit, unitChoice)
+    val scale: ModelScale get() = ModelScale.resolve(mesh.unit, unitChoice, calibratedMmPerUnit)
     val fileLocation: String get() = locationInfo.displayPath
     val rawUri: String? get() = locationInfo.rawUri
 }
@@ -159,6 +162,18 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val recentStore = RecentFilesStore(application)
 
+    /** Holes and other places on the model that take measured sizes. */
+    val partTool = PartTool(
+        scope = viewModelScope,
+        store = PartStore(application),
+        hasOwnScale = { _state.value.model?.let { ModelScale.resolve(it.mesh.unit, it.unitChoice).isKnown } == true },
+        onScale = { mesh, mmPerUnit ->
+            _state.update { s ->
+                s.model?.takeIf { it.mesh === mesh }?.let { s.copy(model = it.copy(calibratedMmPerUnit = mmPerUnit)) } ?: s
+            }
+        },
+    )
+
     init {
         // Remove temporary snapshot files left over from earlier sessions (off the main thread).
         viewModelScope.launch(Dispatchers.IO) { SnapshotExporter.cleanUp(application) }
@@ -231,6 +246,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         diagnosticsJob?.cancel()
+        partTool.close()
         loadJob = viewModelScope.launch {
             try {
                 val outcome = withContext(Dispatchers.IO) {
@@ -291,6 +307,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val loaded = outcome.model
                 _state.update { it.copy(model = loaded, loading = false, loadingName = null) }
+                partTool.open(loaded.mesh)
                 // Record in Recent Files (permissions persisted only where Android grants them), then ask the
                 // UI for a thumbnail of what is now on screen.
                 val entry = recentStore.record(
@@ -396,7 +413,14 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setModelColor(color: ModelColor) = _state.update { it.copy(modelColor = color) }
 
+    /** Opens or closes the part tool. It and the measuring tool both use taps on the model, so one closes the other. */
+    fun togglePartTool() {
+        if (!partTool.state.value.active && _state.value.isMeasuring) toggleMeasureMode()
+        partTool.toggle()
+    }
+
     fun toggleMeasureMode() {
+        partTool.close()
         _state.update {
             val next = !it.isMeasuring
             it.copy(
@@ -538,6 +562,7 @@ class ViewerViewModel(application: Application) : AndroidViewModel(application) 
         loadJob?.cancel()
         diagnosticsJob?.cancel()
         if (cacheModelFile.exists()) cacheModelFile.delete()
+        partTool.open(null)
         _state.update {
             it.copy(
                 model = null,

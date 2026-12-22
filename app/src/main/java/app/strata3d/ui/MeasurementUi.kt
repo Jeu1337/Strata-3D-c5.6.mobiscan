@@ -238,6 +238,7 @@ private fun MeasureOptions(
         when (scale.source) {
             UnitSource.FILE -> R.string.unit_source_file
             UnitSource.USER -> R.string.unit_source_user
+            UnitSource.CALIBRATED -> R.string.unit_source_calibrated
             UnitSource.ASSUMED -> R.string.unit_source_assumed
         },
     )
@@ -257,6 +258,8 @@ private fun MeasureOptions(
             val unitsDesc = stringResource(R.string.measure_units_desc, scale.unit.symbol, source)
             AssistChip(
                 onClick = { menuOpen = true },
+                // A scale from the part tool wins over any unit, so choosing one would do nothing.
+                enabled = scale.source != UnitSource.CALIBRATED,
                 label = { Text(stringResource(R.string.measure_units_chip, scale.unit.symbol)) },
                 trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 modifier = Modifier.semantics { contentDescription = unitsDesc },

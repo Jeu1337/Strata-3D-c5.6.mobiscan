@@ -8,6 +8,15 @@ summary in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for ap
 
 ## [Unreleased]
 
+### Added
+- **Part dimensions:** a new tool in the viewer for rebuilding real parts. It finds round holes and shafts in the model
+  and numbers them. Tap one to enter the size you measured on the real part, with an optional depth and note. You can
+  also add distances (into a hole takes its centre) and round edges by tapping. The sizes are kept with the model.
+- **Scale from measured sizes:** the entered sizes set the model's scale, so a scan gets real units without a marker or
+  a height. With two or more sizes, the tool shows how well they agree and points out one that doesn't fit.
+- **Export part:** an STL in millimetres, alone or as a package for Claude 3D Builds with a list of all dimensions, a
+  picture with the numbers, and photos of the part.
+
 ## [0.9.1] - 2026-12-17
 
 ### Fixed
