@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 SDK="${ANDROID_HOME:-$LOCALAPPDATA/Android/Sdk}"
 NDK="$SDK/ndk/29.0.14206865"
 CM="$SDK/cmake/3.22.1/bin"
+NINJA="$CM/ninja.exe"; [ -f "$NINJA" ] || NINJA="$CM/ninja"  # Windows, else Linux and macOS
 TC="$NDK/build/cmake/android.toolchain.cmake"
 W="$(pwd)/work"
 P="$W/arm64"
@@ -25,7 +26,7 @@ clone https://github.com/jlblancoc/nanoflann.git nanoflann v1.6.2
 [ -d "$W/src/boost" ] || { mkdir -p "$W/src/boost"; curl -sSfL https://github.com/boostorg/boost/releases/download/boost-1.87.0/boost-1.87.0-cmake.tar.xz | tar -xJ -C "$W/src/boost" --strip-components=1; }
 [ -f "$W/src/openmvs/.android-patched" ] || { git -C "$W/src/openmvs" apply --ignore-whitespace "$(pwd)/openmvs/openmvs-android.patch"; touch "$W/src/openmvs/.android-patched"; }
 
-common=(-G Ninja "-DCMAKE_MAKE_PROGRAM=$CM/ninja.exe" "-DCMAKE_TOOLCHAIN_FILE=$TC" -DANDROID_ABI=arm64-v8a
+common=(-G Ninja "-DCMAKE_MAKE_PROGRAM=$NINJA" "-DCMAKE_TOOLCHAIN_FILE=$TC" -DANDROID_ABI=arm64-v8a
         -DANDROID_PLATFORM=26 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$P"
         "-DCMAKE_FIND_ROOT_PATH=$P" -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH -DBUILD_SHARED_LIBS=OFF)
 
@@ -55,11 +56,12 @@ for d in "$W"/src/boost/libs/*/include/boost "$W"/src/boost/libs/numeric/*/inclu
 "$CM/cmake" --build "$W/build/opencv" --target install
 
 # OpenMVS: command-line tools only (no viewer, CUDA, Python, breakpad). Its CMake drops CMAKE_EXE_LINKER_FLAGS, so the
-# static-runtime link flags go in CMAKE_CXX_FLAGS (they reach the link line from there).
+# static-runtime link flags go in CMAKE_CXX_FLAGS (they reach the link line from there). Without pkg-config, because
+# OpenMVS uses it only for JPEG XL, which it then demands from the computer that builds.
 OCV_DIR="$(dirname "$(find "$P" -name OpenCVConfig.cmake | head -1)")"
 "$CM/cmake" -S "$W/src/openmvs" -B "$W/build/openmvs" "${common[@]}" \
   "-DCMAKE_CXX_FLAGS=-Wno-error=missing-template-arg-list-after-template-kw -static-openmp -static-libstdc++ -Wno-unused-command-line-argument" "-DOpenMP_omp_LIBRARY=$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/lib/clang/*/lib/linux/aarch64 | head -1)/libomp.a" -DCGAL_DISABLE_GMP=ON -DOpenMVS_BUILD_VIEWER=OFF -DOpenMVS_USE_CUDA=OFF -DOpenMVS_USE_PYTHON=OFF -DOpenMVS_USE_BREAKPAD=OFF \
-  -DOpenMVS_USE_SSE=OFF -DOpenMVS_ENABLE_TESTS=OFF -DOpenMVS_ENABLE_IPO=OFF -DOpenMVS_USE_OPENMP=ON \
+  -DOpenMVS_USE_SSE=OFF -DOpenMVS_ENABLE_TESTS=OFF -DOpenMVS_ENABLE_IPO=OFF -DOpenMVS_USE_OPENMP=ON -DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig=ON \
   "-DOpenCV_DIR=$OCV_DIR" "-DEigen3_DIR=$P/share/eigen3/cmake" "-DBoost_DIR=$(dirname "$(find "$P" -name BoostConfig.cmake | head -1)")" \
   "-DCGAL_DIR=$P/lib/cmake/CGAL" "-DVCG_ROOT=$W/src/vcg" "-DVCG_DIR=$W/src/vcg" "-Dnanoflann_DIR=$P/share/nanoflann/cmake" \
   "-DJPEG_ROOT=$P" "-DPNG_ROOT=$P"
