@@ -27,7 +27,8 @@ object CardFinder {
         for (corners in rectangles(slopes, strongestLines(slopes), lens, cancelled)) {
             if (cancelled()) return null
             val card = CardFit.fit(image, corners.map { Pixel(it.x * factor + offset, it.y * factor + offset) }, guess) ?: continue
-            // Boxes and plates can have the shape of a card, but not its round corners.
+            // Boxes, plates and windows can have the shape of a card, but not its round corners. A wrong one would give wrong
+            // sizes without a warning; for a card that isn't found, the user can still drag the outline.
             if (card.roundCorners < ROUND_CORNERS || card.roundCorners <= (best?.roundCorners ?: 0)) continue
             best = card
             if (card.roundCorners == 4) break
@@ -107,7 +108,7 @@ object CardFinder {
     private fun rectangles(e: Slopes, lines: List<Straight>, lens: PhotoLens, cancelled: () -> Boolean): List<List<Pixel>> {
         class Pair2(val a: Straight, val b: Straight, val theta: Double)
         fun apart(a: Double, b: Double) = abs(a - b).let { min(it, PI - it) }
-        val smallest = 0.06 * max(e.width, e.height)
+        val smallest = 0.04 * max(e.width, e.height)
         val pairs = ArrayList<Pair2>()
         for (i in lines.indices) for (k in 0 until i) {
             val a = lines[i]; val b = lines[k]
@@ -171,7 +172,7 @@ object CardFinder {
     private const val SPREAD = 3
     private const val LINES = 60
     private const val CHECKS = 40
-    private const val ATTEMPTS = 6
-    private const val ROUND_CORNERS = 2
+    private const val ATTEMPTS = 20
+    private const val ROUND_CORNERS = 3
     private const val WORST_SHAPE = 0.1
 }

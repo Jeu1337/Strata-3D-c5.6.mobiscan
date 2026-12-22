@@ -157,6 +157,8 @@ private fun instruction(s: PhotoMeasureState): String = stringResource(
         s.start != null -> R.string.photosize_tap_second
         s.current?.exact == false -> if (s.current?.kind == SizeKind.ROUND) R.string.photosize_not_exact_round else R.string.photosize_not_exact
         s.current != null -> if (s.current?.kind == SizeKind.ROUND) R.string.photosize_drag_round else R.string.photosize_drag
+        // The outline was drawn by the app, so it has to be looked at before the first size.
+        s.sizes.isEmpty() -> if (s.kind == SizeKind.ROUND) R.string.photosize_check_card_round else R.string.photosize_check_card
         s.kind == SizeKind.ROUND -> R.string.photosize_tap_round
         else -> R.string.photosize_tap_first
     },
