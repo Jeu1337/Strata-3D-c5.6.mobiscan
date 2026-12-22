@@ -121,8 +121,8 @@ internal fun PhotoMeasureScreen(viewModel: PhotoMeasureViewModel, state: PhotoMe
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(state.kind == SizeKind.DISTANCE && !state.adjusting, { viewModel.setKind(SizeKind.DISTANCE) }, { Text(stringResource(R.string.photosize_distance)) })
                         FilterChip(state.kind == SizeKind.ROUND && !state.adjusting, { viewModel.setKind(SizeKind.ROUND) }, { Text(stringResource(R.string.photosize_round)) })
-                        AssistChip({ heightOpen = true }, { Text(stringResource(R.string.photosize_height, SizeText.height(state.current?.height ?: state.height))) })
                         FilterChip(state.adjusting, viewModel::toggleAdjusting, { Text(stringResource(R.string.photosize_card)) })
+                        AssistChip({ heightOpen = true }, { Text(stringResource(R.string.photosize_height, SizeText.height(state.current?.height ?: state.height))) })
                     }
                     Sizes(viewModel, state)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
