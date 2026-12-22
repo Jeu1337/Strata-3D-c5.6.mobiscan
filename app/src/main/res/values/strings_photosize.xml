@@ -7,6 +7,7 @@
     <string name="photosize_shoot">Take the photo</string>
     <string name="photosize_gallery">Choose a photo</string>
     <string name="photosize_retake">New photo</string>
+    <string name="photosize_free">Without a card</string>
     <string name="photosize_camera_hint">Lay a bank card next to the part, level with what you want to measure. Photograph both from straight above.</string>
     <string name="photosize_camera_privacy">Any card of that size will do, also face down. The photo is deleted when you leave this screen.</string>
     <string name="photosize_camera_failed">The camera could not start. You can still choose a photo.</string>

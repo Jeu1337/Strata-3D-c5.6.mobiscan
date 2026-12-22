@@ -48,7 +48,7 @@ class PhotoMeasureActivity : ComponentActivity() {
                         PhotoMeasureScreen(measuring, state, onUse, onClose = ::finish)
                     }
                     !allowed -> Preflight(onReady = { allowed = true }, onBack = ::finish)
-                    else -> PhotoCameraScreen(measuring, state, onClose = ::finish)
+                    else -> PhotoCameraScreen(measuring, state, offerFree = onUse == null, onClose = ::finish)
                 }
             }
         }

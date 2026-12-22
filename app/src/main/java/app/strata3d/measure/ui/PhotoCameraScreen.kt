@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +58,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.strata3d.R
 import app.strata3d.capture.camera.LensData
+import app.strata3d.measure.FreeMeasuring
 
 internal val MeasureCyan = Color(0xFF01B2C6)
 internal val MeasureScrim = Color(0x99000000)
@@ -64,8 +66,9 @@ internal val OnMeasureScrim = Color(0xFFF1EFE8)
 
 /** Takes the photo to measure in, or picks one from the gallery. */
 @Composable
-internal fun PhotoCameraScreen(viewModel: PhotoMeasureViewModel, state: PhotoMeasureState, onClose: () -> Unit) {
+internal fun PhotoCameraScreen(viewModel: PhotoMeasureViewModel, state: PhotoMeasureState, offerFree: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
+    val free = remember { FreeMeasuring.intent(context) }
     val owner = LocalLifecycleOwner.current
     val capture = remember {
         val ratio = AspectRatioStrategy(AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)
@@ -157,7 +160,10 @@ internal fun PhotoCameraScreen(viewModel: PhotoMeasureViewModel, state: PhotoMea
                     }
                     if (taking) CircularProgressIndicator(Modifier.size(28.dp), color = MeasureCyan)
                 }
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    // Another screen that waits for one size gets an exact one.
+                    if (offerFree) free?.let { TextButton(onClick = { context.startActivity(it) }) { Text(stringResource(R.string.photosize_free), color = OnMeasureScrim) } }
+                }
             }
         }
     }
