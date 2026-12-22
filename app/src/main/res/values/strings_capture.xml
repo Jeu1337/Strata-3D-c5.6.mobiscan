@@ -44,7 +44,10 @@
     <string name="capture_done">Done</string>
     <string name="capture_coverage_desc">%1$d%% of the object covered</string>
     <string name="capture_leave_title">Keep this capture?</string>
-    <string name="capture_leave_body">%1$d photos taken so far.</string>
+    <plurals name="capture_leave_body">
+        <item quantity="one">%d photo taken so far.</item>
+        <item quantity="other">%d photos taken so far.</item>
+    </plurals>
     <string name="capture_keep">Keep</string>
     <string name="capture_discard">Discard</string>
     <string name="capture_error_title">Capture stopped</string>
