@@ -53,6 +53,7 @@ import java.text.NumberFormat
  *   **Open in viewer**, **Export model**, the review switch and **Build again**;
  * - D: couldn't build: plain reason, technical detail underneath, **Try again**;
  * - F: paused for the user's check of the object box: **Check the box**, **Cancel**.
+ * A and D also offer **Open the earlier model** when an earlier build left one: a build only replaces it once it is done.
  * The "Review the box before building" switch (mockup 2) sits in A and C; it starts off every time.
  *
  * [status] is the capture's last reconstruction; [interrupted] is true when it says "running" but the
@@ -75,6 +76,8 @@ fun BuildModelCard(
     onExport: () -> Unit = {},
     /** Photos that were added after the model was built. */
     newPhotos: Int = 0,
+    /** Opens the model of an earlier build; null when there is none. */
+    onOpenEarlier: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val state = when {
@@ -85,9 +88,9 @@ fun BuildModelCard(
     when (state) {
         State.RUNNING -> Building(status!!, onCancel, modifier)
         State.DONE -> Ready(status!!, size, onSize, preview, onOpen, onExport, newPhotos, review, onReviewChange, onBuild, modifier)
-        State.FAILED -> Failed(if (interrupted) status!!.copy(error = Error.INTERRUPTED) else status!!, onBuild, modifier)
+        State.FAILED -> Failed(if (interrupted) status!!.copy(error = Error.INTERRUPTED) else status!!, onBuild, onOpenEarlier, modifier)
         State.REVIEW -> Paused(status!!, onCheckBox, onCancel, modifier)
-        State.CANCELLED, null -> Start(cancelled = state == State.CANCELLED, enabled = !buildingElsewhere, review, onReviewChange, onBuild, modifier)
+        State.CANCELLED, null -> Start(cancelled = state == State.CANCELLED, enabled = !buildingElsewhere, review, onReviewChange, onBuild, onOpenEarlier, modifier)
     }
 }
 
@@ -104,7 +107,10 @@ private fun Panel(modifier: Modifier, error: Boolean = false, content: @Composab
 }
 
 @Composable
-private fun Start(cancelled: Boolean, enabled: Boolean, review: Boolean, onReviewChange: (Boolean) -> Unit, onBuild: () -> Unit, modifier: Modifier) {
+private fun Start(
+    cancelled: Boolean, enabled: Boolean, review: Boolean, onReviewChange: (Boolean) -> Unit, onBuild: () -> Unit,
+    onOpenEarlier: (() -> Unit)?, modifier: Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Panel(Modifier) {
             Text(stringResource(R.string.recon_build_title), style = MaterialTheme.typography.titleSmall)
@@ -113,7 +119,13 @@ private fun Start(cancelled: Boolean, enabled: Boolean, review: Boolean, onRevie
         }
         ReviewSwitch(review, onReviewChange)
         Button(onClick = onBuild, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_build)) }
+        OpenEarlier(onOpenEarlier)
     }
+}
+
+@Composable
+private fun OpenEarlier(onOpen: (() -> Unit)?) {
+    if (onOpen != null) OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_open_earlier)) }
 }
 
 /** "Review the box before building" (mockup 2): before the first build and next to Build again; off every time. */
@@ -243,7 +255,7 @@ private fun Ready(
 }
 
 @Composable
-private fun Failed(s: ReconStatus, onBuild: () -> Unit, modifier: Modifier) {
+private fun Failed(s: ReconStatus, onBuild: () -> Unit, onOpenEarlier: (() -> Unit)?, modifier: Modifier) {
     val context = LocalContext.current
     val message = when (s.error) {
         Error.UNSUPPORTED_DEVICE -> R.string.recon_err_unsupported
@@ -263,6 +275,7 @@ private fun Failed(s: ReconStatus, onBuild: () -> Unit, modifier: Modifier) {
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
         if (s.error != Error.UNSUPPORTED_DEVICE) Button(onClick = onBuild, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.recon_try_again)) }
+        OpenEarlier(onOpenEarlier)
     }
 }
 

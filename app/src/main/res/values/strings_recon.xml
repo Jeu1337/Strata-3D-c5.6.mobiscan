@@ -33,6 +33,7 @@
         <item quantity="one">%d photo was added after this model was built. Build again to use it. Sizes you entered on the model have to be entered again then.</item>
         <item quantity="other">%d photos were added after this model was built. Build again to use them. Sizes you entered on the model have to be entered again then.</item>
     </plurals>
+    <string name="recon_open_earlier">Open the earlier model</string>
     <string name="recon_build_again">Build again</string>
     <string name="recon_failed">Model couldn\'t be built</string>
     <string name="recon_try_again">Try again</string>

@@ -23,6 +23,7 @@ summary in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for ap
   edge. For models built in the app, **Add photos** opens the camera with a small picture of the side that is missing.
 - **More photos for a finished capture:** take them with the camera or choose them from the gallery. Discarding removes
   only the new ones. The capture then says how many photos the model doesn't use yet, and Build again uses them all.
+- **The earlier model stays within reach** when building again fails or is cancelled: the capture offers to open it.
 
 ## [0.9.1] - 2026-12-17
 

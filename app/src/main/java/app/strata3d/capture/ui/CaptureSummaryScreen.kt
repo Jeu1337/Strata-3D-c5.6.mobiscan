@@ -201,6 +201,18 @@ fun CaptureSummaryScreen(
                     java.io.File(capture.dir, CaptureStore.IMAGES).listFiles().orEmpty().count { it.lastModified() > built }
                 }
             }
+            val open: (java.io.File) -> Unit = { model ->
+                context.startActivity(
+                    android.content.Intent(context, app.strata3d.MainActivity::class.java)
+                        .putExtra(app.strata3d.MainActivity.EXTRA_MODEL_PATH, model.path)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
+            // A failed or cancelled build leaves the model of the build before it in place.
+            val earlier by produceState<java.io.File?>(null, capture.id, recon?.state) {
+                val file = java.io.File(capture.dir, "model/model.obj")
+                value = withContext(Dispatchers.IO) { file.takeIf { it.isFile } }
+            }
             BuildModelCard(
                 status = recon,
                 interrupted = running && !reconAlive,
@@ -217,14 +229,8 @@ fun CaptureSummaryScreen(
                 preview = preview,
                 onExport = { exporting = true },
                 newPhotos = newPhotos,
-                onOpen = {
-                    val model = java.io.File(capture.dir, recon?.model ?: return@BuildModelCard)
-                    context.startActivity(
-                        android.content.Intent(context, app.strata3d.MainActivity::class.java)
-                            .putExtra(app.strata3d.MainActivity.EXTRA_MODEL_PATH, model.path)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                    )
-                },
+                onOpen = { recon?.model?.let { open(java.io.File(capture.dir, it)) } },
+                onOpenEarlier = earlier?.let { model -> { open(model) } },
             )
             export?.let { e ->
                 if (e.captureId == capture.id) {
