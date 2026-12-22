@@ -136,5 +136,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.exifinterface)
 
+    // Measuring without a card. ARCore isn't open source, so apps built with it stay on your own phone (ar/README.md).
+    if (project.findProperty("strata.withAr") == "true") implementation(project(":ar"))
+
     testImplementation(libs.junit)
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ar_title">Measure without a card</string>
+    <string name="ar_close">Close</string>
+    <string name="ar_undo">Undo</string>
+    <string name="ar_clear">Clear</string>
+    <string name="ar_copy">Copy</string>
+    <string name="ar_place">Set a point</string>
+    <string name="ar_size">about %1$d mm</string>
+    <string name="ar_rough">Rough: a size can easily be off by several millimetres. For a tight fit, use the photo with a bank card or a caliper.</string>
+    <string name="ar_starting">Starting the camera…</string>
+    <string name="ar_look_around">Move the phone slowly from side to side until the circle closes.</string>
+    <string name="ar_first">Aim the circle at the first point and tap +.</string>
+    <string name="ar_second">Aim at the second point and tap +.</string>
+    <string name="ar_hold">Hold still…</string>
+    <string name="ar_dark">Too dark. Turn on a light.</string>
+    <string name="ar_fast">Move the phone more slowly.</string>
+    <string name="ar_plain">Too little to see here. Aim at something with a pattern or edges.</string>
+    <string name="ar_no_permission">This needs the camera. Allow it in the app\'s settings.</string>
+    <string name="ar_unsupported">This phone doesn\'t support ARCore. Use the photo with a bank card.</string>
+    <string name="ar_not_installed">Google Play Services for AR is missing or too old. Install it to measure without a card.</string>
+    <string name="ar_failed">Measuring could not start (%1$s).</string>
+</resources>

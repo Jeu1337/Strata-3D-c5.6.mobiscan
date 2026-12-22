@@ -185,6 +185,9 @@ AR library for this, and the photo is deleted when the screen closes.
 - **Uncertainty** (`FoundCard.distance`): twice the standard deviation from the fit, the focal length and the tapped
   places, plus the card's own tolerance and fixed shares for the lens and the edges. Those shares are assumptions; they
   haven't been checked against real parts yet. A wrong height is not included.
+- **Without a card** (module `ar`, only with `-Pstrata.withAr=true`): `ArMeasurer` runs an ARCore session and draws its
+  camera picture, `FreeSizes` holds the points and turns them into lengths. The app finds the screen by name
+  (`measure/FreeMeasuring`), so it has no reference to ARCore and the normal build stays free of it.
 
 ## Gaps and added photos
 
