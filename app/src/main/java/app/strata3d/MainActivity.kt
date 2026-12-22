@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import app.strata3d.capture.ui.CaptureActivity
+import app.strata3d.measure.ui.PhotoMeasureActivity
 import app.strata3d.ui.ViewerScreen
 import app.strata3d.ui.ViewerViewModel
 import app.strata3d.ui.theme.StrataTheme
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
                                 .putExtra(CaptureActivity.EXTRA_SIDE, side?.path),
                         )
                     },
+                    onMeasurePhoto = { startActivity(Intent(this@MainActivity, PhotoMeasureActivity::class.java)) },
                 )
             }
         }

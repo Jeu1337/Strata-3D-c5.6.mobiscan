@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Measuring in a photo with a bank card in it. -->
+    <string name="photosize_photo">Measure with the camera</string>
+    <string name="photosize_photo_short">Measure with the camera (photo with a bank card)</string>
+    <string name="photosize_close">Close</string>
+    <string name="photosize_shoot">Take the photo</string>
+    <string name="photosize_gallery">Choose a photo</string>
+    <string name="photosize_retake">New photo</string>
+    <string name="photosize_camera_hint">Lay a bank card next to the part, level with what you want to measure. Photograph both from straight above.</string>
+    <string name="photosize_camera_privacy">Any card of that size will do, also face down. The photo is deleted when you leave this screen.</string>
+    <string name="photosize_camera_failed">The camera could not start. You can still choose a photo.</string>
+    <string name="photosize_photo_failed">The photo could not be read. Try another one.</string>
+    <string name="photosize_searching">Looking for the card…</string>
+    <string name="photosize_no_card">No card found. Drag the four corners onto the card, as if they weren\'t round.</string>
+    <string name="photosize_no_card_here">There is no card along this outline. Move the corners closer to it.</string>
+    <string name="photosize_adjust_hint">Drag the corners if the outline isn\'t exactly on the card.</string>
+    <string name="photosize_no_round">No round edge found around this place. Tap close to its middle, and check the height.</string>
+    <string name="photosize_beside">These places can\'t be measured from this angle.</string>
+    <string name="photosize_tap_first">Tap the first end of a distance. In a measured hole, its centre is taken.</string>
+    <string name="photosize_tap_second">Tap the second end.</string>
+    <string name="photosize_tap_round">Tap inside a hole or a round part.</string>
+    <string name="photosize_not_exact">No clear edge at one end, so this size is less certain. Drag the ends to correct it.</string>
+    <string name="photosize_drag">Drag the ends to correct it. Zoom in for small parts.</string>
+    <string name="photosize_distance">Distance</string>
+    <string name="photosize_round">Hole or round part</string>
+    <string name="photosize_card">Card</string>
+    <string name="photosize_height">Height %1$s mm</string>
+    <string name="photosize_height_title">Height above the card</string>
+    <string name="photosize_height_body">How much higher than the card\'s surface is the place you measure? Enter it as exactly as you can: seen from 30 cm away, 1 mm of height changes every size by about 0.3 %. Use a minus sign for places below the card. A card is 0.8 mm thick.</string>
+    <string name="photosize_height_wrong">Enter a height in millimetres, such as 12 or -0.8.</string>
+    <string name="photosize_apply">Apply</string>
+    <string name="photosize_remove">Remove size %1$d</string>
+    <string name="photosize_copy">Copy sizes</string>
+    <string name="photosize_copied">Sizes copied</string>
+    <string name="photosize_use">Use %1$s</string>
+    <string name="photosize_use_none">Use this size</string>
+    <string name="photosize_size">%1$s ± %2$s mm</string>
+    <string name="photosize_card_desc">Photo with the card and the sizes</string>
+</resources>
