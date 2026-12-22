@@ -38,7 +38,9 @@
 - **Measure:** tap two points to get the distance and ΔX/ΔY/ΔZ in millimetres. Snap picks visible vertices near
   your finger. The Units picker sets what a file's coordinates mean (for example inches for an STL).
 - **Part dimensions:** finds round holes and shafts in a scanned part. Tap one and enter the size you measured; the
-  sizes give the model its scale. Export an STL in millimetres, or a package for Claude 3D Builds with every dimension.
+  sizes give the model its scale. Export a package for Claude 3D Builds with every dimension.
+- **CAD export:** any open model as **STEP** (a solid for CAD programs), **3MF**, **STL**, **OBJ**, **PLY** or **DXF** in
+  millimetres. Choose fewer triangles and zip the file to make it small, then send it by e-mail, share it or save it.
 - **Section:** cut the model along X, Y or Z with a slider, to look inside. Closed models get a filled cut that
   shows wall thickness.
 - **Mesh check:** Model info finds open edges, non-manifold edges, flipped, zero-area and inside-out geometry on

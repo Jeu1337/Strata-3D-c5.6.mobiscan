@@ -14,8 +14,11 @@ summary in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for ap
   also add distances (into a hole takes its centre) and round edges by tapping. The sizes are kept with the model.
 - **Scale from measured sizes:** the entered sizes set the model's scale, so a scan gets real units without a marker or
   a height. With two or more sizes, the tool shows how well they agree and points out one that doesn't fit.
-- **Export part:** an STL in millimetres, alone or as a package for Claude 3D Builds with a list of all dimensions, a
-  picture with the numbers, and photos of the part.
+- **Export part:** a package for Claude 3D Builds with an STL in millimetres, a list of all dimensions, a picture with
+  the numbers, and photos of the part.
+- **CAD export:** the open model as STEP, 3MF, STL, OBJ, PLY or DXF in millimetres. It can be written with fewer
+  triangles (the app shows how far that moves the surface) and as a .zip, then sent by e-mail, shared or saved. A closed
+  model becomes a solid in STEP. The new button is at the top of the viewer.
 
 ## [0.9.1] - 2026-12-17
 

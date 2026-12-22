@@ -4,6 +4,8 @@ import app.strata3d.model.LengthUnit
 import app.strata3d.model.ModelScale
 import app.strata3d.model.StlParser
 import app.strata3d.model.UnitSource
+import app.strata3d.parts.cad.CadFormat
+import app.strata3d.parts.cad.SolidMesh
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,8 +23,8 @@ class PartExportTest {
     fun `the STL is in millimetres and reads back`() {
         val mesh = TestParts.ring(0.5, 1.0, 0.8, 700) // More than one block.
         val out = ByteArrayOutputStream()
-        StlWriter.write(mesh, 10.0, out)
-        assertEquals(StlWriter.size(mesh), out.size().toLong())
+        CadFormat.STL.write(SolidMesh.of(mesh, 10.0), "ring", out)
+        assertEquals(84L + 50L * mesh.triangleCount, out.size().toLong())
         val back = StlParser.parse(out.toByteArray().inputStream(), out.size().toLong())
         assertEquals(mesh.triangleCount, back.triangleCount)
         assertEquals(20f, back.bounds.sizeX, 1e-4f); assertEquals(8f, back.bounds.sizeZ, 1e-4f)
@@ -30,12 +32,12 @@ class PartExportTest {
     }
 
     @Test
-    fun `a broken scale or a cancelled export writes no file`() {
+    fun `a broken scale or a cancelled export stops`() {
         val mesh = TestParts.ring(0.5, 1.0, 0.8, 12)
         for (scale in doubleArrayOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
-            assertTrue(runCatching { StlWriter.write(mesh, scale, ByteArrayOutputStream()) }.exceptionOrNull() is IOException)
+            assertTrue(runCatching { SolidMesh.of(mesh, scale) }.exceptionOrNull() is IOException)
         }
-        assertTrue(runCatching { StlWriter.write(mesh, 1.0, ByteArrayOutputStream()) { true } }.exceptionOrNull() is CancellationException)
+        assertTrue(runCatching { CadFormat.STL.write(SolidMesh.of(mesh, 1.0), "ring", ByteArrayOutputStream()) { throw CancellationException() } }.exceptionOrNull() is CancellationException)
     }
 
     @Test
